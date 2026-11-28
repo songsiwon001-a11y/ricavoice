@@ -54,7 +54,8 @@
     <div class="model">
       <label for="model">모델</label>
       <select id="model">
-        <option value="2.0" selected>rica2.0</option>
+        <option value="2.1" selected>rica2.1</option>
+        <option value="2.0">rica2.0</option>
         <option value="1.9">rica1.9</option>
         <option value="music">rica music</option>
         <option value="1.8">rica1.8</option>
@@ -115,6 +116,10 @@
           <option value="geun">김근육</option>
         </select>
       </div>
+      <div class="switchrow" id="autoRow" style="display:none">
+        <span>오토튠</span>
+        <label class="switch"><input type="checkbox" id="autotune"><span class="slider"></span></label>
+      </div>
       <div class="switchrow" id="wordRow" style="display:none">
         <span>띄어쓰기로 음 구분</span>
         <label class="switch"><input type="checkbox" id="wordNote"><span class="slider"></span></label>
@@ -155,8 +160,11 @@
 
 <script>
 (() => {
-  const KEYS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅓㅗㅜㅡㅣㅐㅔ'];
-  const CONSONANTS = new Set(KEYS.slice(0, 14));
+  const CODA_L = '\u11AF';
+  const TENSE = [...'ㄲㄸㅃㅆㅉ'];
+  const KEYS = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅓㅗㅜㅡㅣㅐㅔ', CODA_L];
+  const CONSONANTS = new Set([...KEYS.slice(0, 14), CODA_L, ...TENSE]);
+  let tenseOn = false;
   const CHO  = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
   const JUNG = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'];
   const JONG = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
@@ -230,7 +238,8 @@
   const model = $('model'), gear = $('gear'), settings = $('settings'), speed = $('speed');
   const infoBtn = $('info'), infoBox = $('modelInfo');
   const DESC = {
-    '2.0': 'rica 2.0은 음성 종류에 김근육 목소리와 끄투엔딩 노래가 추가되었습니다.',
+    '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
+    '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
     'music': '원하는 멜로디로 노래를 부를 수 있습니다.',
     'device': '기기에 내장된 음성 엔진을 사용합니다. 음성 설정은 기기 설정에서 하실 수 있습니다.',
@@ -278,8 +287,27 @@
   async function loadAll(){
     ctx = new AC();
     await Promise.all(KEYS.map(async k => {
-      raw[k] = await loadWav(encodeURIComponent(k) + '.wav');
+      try {
+        raw[k] = await loadWav(encodeURIComponent(k) + '.wav');
+      } catch (e) {
+        if (k !== CODA_L) throw e;
+      }
     }));
+    if (!raw[CODA_L]) raw[CODA_L] = raw['ㄹ'];
+  }
+
+  let tensePromise = null;
+
+  function ensureTense(){
+    if (!tensePromise){
+      tensePromise = Promise.all(TENSE.map(async k => {
+        raw[k] = await loadWav(encodeURIComponent(k) + '.wav');
+      })).then(() => true, () => {
+        tensePromise = null;
+        return false;
+      });
+    }
+    return tensePromise;
   }
 
   function ensureSpecial(){
@@ -383,6 +411,8 @@
     $('singerRow').style.display = music || (ver >= 2 && sk) ? '' : 'none';
     $('choirRow').style.display = sk && CHOIR_SONGS.includes(sk) ? '' : 'none';
     $('wordRow').style.display = sk ? '' : 'none';
+    $('autoRow').style.display = ver >= 2.1 && vt === 'natural' ? '' : 'none';
+    if (ver >= 2.1 && vt === 'natural') ensureBreath();
     $('pitchRow').style.display = music || (v18 && (vt === 'natural' || vt === 'normal' || vt === 'geun' || sk)) ? '' : 'none';
     $('speedSel').style.display = v18 || music ? 'none' : '';
     $('speedRange').style.display = v18 || music ? '' : 'none';
@@ -391,6 +421,7 @@
     $('pitchVal').textContent = pv + '%';
     if ((v18 && vt !== 'normal' && vt !== 'geun') || music) ensureSpecial();
     if (ver >= 2 && vt === 'geun') ensureGeun();
+    if (ver >= 2.1) ensureTense();
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
       const dev = model.value === 'device';
@@ -457,9 +488,12 @@
     const jung = JUNG[Math.floor((idx % 588) / 28)];
     const jong = JONG[idx % 28];
     if (mk) q.push({m: 'syl'});
-    if (cho !== 'ㅇ') q.push(CHO_MAP[cho] || cho);
+    if (cho !== 'ㅇ') q.push(tenseOn ? cho : (CHO_MAP[cho] || cho));
     q.push(...JUNG_MAP[jung]);
-    if (jong) q.push(...(JONG_MAP[jong] || [jong]));
+    if (jong){
+      const js = tenseOn && (jong === 'ㄲ' || jong === 'ㅆ') ? [jong] : (JONG_MAP[jong] || [jong]);
+      q.push(...js.map(k => (k === 'ㄹ' ? CODA_L : k)));
+    }
   }
 
   function pushText(str, q, mk){
@@ -685,6 +719,7 @@
   }
 
   function buildQueue(text, ver, punctOn, bleep, gather){
+    tenseOn = ver >= 2.1;
     if (!bleep) return buildSegment(text, ver, punctOn, gather);
     const q = [];
     let last = 0;
@@ -724,7 +759,7 @@
         q.push(...JUNG_MAP[p]);
       } else if (KEYS.includes(p) || CHO_MAP[p] || JONG_MAP[p]){
         if (mk) q.push({m: 'free'});
-        q.push(...(CHO_MAP[p] ? [CHO_MAP[p]] : JONG_MAP[p] || [p]));
+        q.push(...(CHO_MAP[p] ? [tenseOn ? p : CHO_MAP[p]] : JONG_MAP[p] ? JONG_MAP[p].map(k => (k === 'ㄹ' ? CODA_L : k)) : [p]));
       } else if (p === '\n'){
         q.push(2);
       } else if (/\s/.test(p)){
@@ -833,18 +868,18 @@
     return out;
   }
 
-  function synthVowel(V, d, tot, off, e, level, sr, rnd){
+  function synthVowel(V, d, tot, off, e, level, sr, rnd, pf = null){
     const N = V.length;
     const len = Math.max(1, Math.round(N * d));
     const out = new Float32Array(len);
     const lo = L_MIN * sr, hi = L_MAX * sr;
     const base = L_MAX * Math.pow(L_MIN / L_MAX, level) * sr;
-    const period = t => {
+    const period = pf ? (t => Math.min(hi, Math.max(lo, pf(t))) || lo) : (t => {
       const u = tot > 0 ? (off + t) / tot : 0;
       const st = e.s0 + (e.s1 - e.s0) * u;
       const p = base * Math.pow(2, -st / 12) * (1 + 0.012 * (rnd() - 0.5));
       return Math.min(hi, Math.max(lo, p)) || lo;
-    };
+    });
     const marks = [0];
     const centers = [];
     let t = 0, frameEnd = 0, pc = 0;
@@ -975,6 +1010,337 @@
         }
       } else if (e.t === 'p'){
         add(new Float32Array(Math.round(sr * GAP_MS / 1000 * e.n)));
+      } else if (e.t === 'r' && raw[e.k]){
+        add(raw[e.k]);
+      }
+    }
+    const out = new Float32Array(total);
+    let pos = 0, peak = 0;
+    for (const c of chunks){
+      out.set(c, pos);
+      pos += c.length;
+    }
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 0.98) for (let i = 0; i < out.length; i++) out[i] *= 0.98 / peak;
+    return out;
+  }
+
+  const PARTICLE_SIG = new Set(['ㄹㅡ', 'ㅡ' + CODA_L, 'ㅡㄴ', 'ㄴㅡㄴ', 'ㅣ', 'ㄱㅏ']);
+  let breathBuf = null;
+  let breathPromise = null;
+
+  function ensureBreath(){
+    if (!breathPromise){
+      breathPromise = loadWav('breath.wav').then(b => {
+        breathBuf = b;
+        return true;
+      }, () => false);
+    }
+    return breathPromise;
+  }
+
+  function gagSound(sr, rnd){
+    const srcs = ['ㅓ', 'ㅡ', 'ㅏ'].map(k => raw8[k]).filter(Boolean);
+    if (!srcs.length) return new Float32Array(0);
+    const on = raw['ㄲ'] || raw['ㄱ'];
+    const co = raw['ㄱ'];
+    const len = Math.round(sr * (1.1 + 0.5 * rnd()));
+    const body = new Float32Array(len);
+    let t = 0;
+    while (t < len){
+      const V = srcs[Math.floor(rnd() * srcs.length)];
+      const u = t / len;
+      const glen = Math.round(sr * (0.018 + 0.05 * rnd()));
+      const rate = (0.35 + 0.35 * rnd()) * (1 - 0.4 * u);
+      const need = Math.ceil(glen * rate) + 2;
+      if (V.length > need){
+        const st = Math.floor(rnd() * (V.length - need));
+        const env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(u, 0.6))), 0.8);
+        const amp = env * (0.35 + 0.65 * rnd());
+        for (let i = 0; i < glen && t + i < len; i++){
+          const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / glen);
+          body[t + i] += w * amp * cubicAt(V, st + i * rate);
+        }
+      }
+      t += Math.max(1, Math.round(glen * (0.55 + 0.9 * rnd())));
+    }
+    for (let i = 0; i < len; i++) body[i] *= 0.55 + 0.45 * Math.abs(Math.sin(Math.PI * 14 * i / sr));
+    const ref = srcs[0];
+    let rv = 0, ro = 0;
+    for (let i = 0; i < ref.length; i++) rv += ref[i] * ref[i];
+    for (let i = 0; i < len; i++) ro += body[i] * body[i];
+    rv = Math.sqrt(rv / ref.length);
+    ro = Math.sqrt(ro / len);
+    if (ro > 1e-6){
+      const g = Math.min(6, rv / ro);
+      for (let i = 0; i < len; i++) body[i] *= g;
+    }
+    const tail = co ? co.subarray(0, Math.min(co.length, Math.round(0.08 * sr))) : new Float32Array(0);
+    return join([on || new Float32Array(0), body, tail]);
+  }
+
+  const HUMAN_LEX = [
+    {sig: ['ㅏㄴ', 'ㄴㅣㅓㅇ', 'ㅎㅏ', 'ㅅㅔ', 'ㅣㅗ'], f: [[200], [260], [310], [270], [270]], d: [0.125, 0.125, 0.125, 0.125, 0.5]},
+    {sig: ['ㅈㅏㅁ', 'ㅅㅣ', 'ㅁㅏㄴ', 'ㅣㅗ'], f: [[150], [160], [150], [150, 310]], d: [0.15, 0.1, 0.15, 0.1]}
+  ];
+
+  function mergeHuman(q, sr, level, keep = 1){
+    const cuts = {};
+    const vowelOf = k => (keep < 1 && raw8[k] ? (cuts[k] || (cuts[k] = cutTail(raw8[k], keep))) : raw8[k]);
+    let seed = 20261107;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    let events = [];
+    const sylList = [];
+    let nuc = null, cur = null, sy = -1, brk = false;
+    for (const it of q){
+      let v = null;
+      if (typeof it === 'string'){
+        if (cur && it !== 'BEEP') cur.keys.push(it);
+        if (VOWELS.has(it)) v = {k: it, d: 1};
+      } else if (it && it.v){
+        v = {k: it.v, d: it.d};
+      }
+      if (v){
+        if (!nuc){
+          nuc = {t: 'n', segs: [], sy};
+          events.push(nuc);
+        }
+        nuc.segs.push(v);
+        continue;
+      }
+      nuc = null;
+      if (it && it.m === 'syl'){
+        sy++;
+        cur = {sy, keys: [], brk};
+        brk = false;
+        sylList.push(cur);
+        continue;
+      }
+      if (it && it.m === 'free'){
+        cur = null;
+        continue;
+      }
+      if (typeof it === 'number'){
+        events.push({t: 'p', n: it});
+        cur = null;
+        brk = true;
+      } else if (it && it.m){
+        events.push({t: 'm', m: it.m});
+        cur = null;
+        brk = true;
+      } else {
+        events.push({t: 'r', k: it, sy});
+      }
+    }
+
+    const lex = {};
+    for (let i = 0; i < sylList.length; i++){
+      for (const L of HUMAN_LEX){
+        const n = L.sig.length;
+        if (i + n > sylList.length) continue;
+        let ok = true;
+        for (let k = 0; k < n; k++){
+          const x = sylList[i + k];
+          if (x.keys.join('') !== L.sig[k] || (k > 0 && x.brk)){
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        for (let k = 0; k < n; k++) lex[sylList[i + k].sy] = {f: L.f[k], d: L.d[k] * keep};
+        i += n - 1;
+        break;
+      }
+    }
+    for (const e of events){
+      if (e.t !== 'n' || !lex[e.sy]) continue;
+      const L = lex[e.sy];
+      const total = L.d * sr;
+      let cons = 0;
+      for (const x of events) if (x.t === 'r' && x.sy === e.sy && raw[x.k]) cons += raw[x.k].length;
+      let have = 0;
+      for (const s of e.segs){
+        const V = vowelOf(s.k);
+        if (V) have += V.length * s.d;
+      }
+      if (have > 0){
+        const sc = Math.max(0.35 * total, total - cons) / have;
+        e.segs.forEach(s => { s.d *= sc; });
+      }
+      e.fixed = true;
+      e.fa = L.f.length > 1 ? [[0.1, L.f[0]], [0.95, L.f[1]]] : [[0.5, L.f[0]]];
+    }
+
+    let lastN = -1;
+    events.forEach((e, i) => { if (e.t === 'n') lastN = i; });
+    const planned = [];
+    let run = 0, since = 0, word = [];
+    events.forEach((e, i) => {
+      if (e.t === 'p' || e.t === 'm'){
+        const tail = word[word.length - 1];
+        if (tail && i < lastN && since >= 12 && tail.sy >= 0 && sylList[tail.sy]){
+          const sig = sylList[tail.sy].keys.join('');
+          const need = sig === 'ㅣ' || sig === 'ㄱㅏ' ? 3 : 2;
+          if (PARTICLE_SIG.has(sig) && word.length >= need){
+            planned.push({t: 'br', pt: 'c'});
+            since = 0;
+          }
+        }
+        planned.push(e);
+        const end = e.t === 'p' ? e.n >= 2 : e.m === '.' || e.m === '?' || e.m === '!';
+        if (end){
+          if (i < lastN) planned.push({t: 'br', pt: 'd'});
+          since = 0;
+        }
+        run = 0;
+        word = [];
+        return;
+      }
+      planned.push(e);
+      if (e.t === 'n'){
+        e.r = run++;
+        since++;
+        word.push(e);
+        if (run >= 130 && i < lastN){
+          planned.push({t: 'gag'}, {t: 'br', pt: 'x'});
+          run = 0;
+          since = 0;
+          word = [];
+        }
+      }
+    });
+    events = planned;
+
+    const lens = [];
+    let phrase = [], wid = 0, j = 0;
+    const finish = type => {
+      const m = phrase.length;
+      const span = Math.max(1, Math.min(m - 1, 28));
+      phrase.forEach((e, i) => {
+        if (e.fixed) return;
+        const p = Math.min(1, i / span);
+        const center = 290 + (200 - 290) * p;
+        const amp = 40 + (50 - 40) * p;
+        const w = e.j === 0 ? (lens[e.wid] > 1 ? -0.7 : 0) : e.j === 1 ? 1 : e.j === 2 ? 0.4 : -0.3;
+        const r = e.r || 0;
+        const f = (center + amp * w) * (r > 30 ? Math.pow(2, -2.6 * Math.pow(Math.min(1, (r - 30) / 99), 1.4)) : 1);
+        if (i === m - 1 && type !== 'x'){
+          if (type === 'q') e.fa = [[0.2, f], [1, f * 1.45]];
+          else if (type === 'c') e.fa = [[0.4, f], [1, f * 1.1]];
+          else e.fa = [[0.3, f], [1, f * 0.86]];
+        } else {
+          e.fa = [[0.5, f]];
+        }
+      });
+      phrase = [];
+    };
+    for (const e of events){
+      if (e.t === 'n'){
+        e.wid = wid;
+        e.j = j++;
+        lens[wid] = (lens[wid] || 0) + 1;
+        phrase.push(e);
+      } else if (e.t === 'p'){
+        if (j > 0){ wid++; j = 0; }
+        if (e.n >= 2 && phrase.length) finish('d');
+      } else if (e.t === 'm'){
+        if (j > 0){ wid++; j = 0; }
+        if (phrase.length) finish(e.m === '?' ? 'q' : e.m === ',' ? 'c' : 'd');
+      } else if (e.t === 'br'){
+        if (j > 0){ wid++; j = 0; }
+        if (phrase.length) finish(e.pt);
+      }
+    }
+    if (phrase.length) finish('d');
+
+    let T = 0;
+    const xs = [], ys = [];
+    for (const e of events){
+      if (e.t === 'n'){
+        let L = 0;
+        for (const s of e.segs){
+          const V = vowelOf(s.k);
+          if (V) L += Math.max(1, Math.round(V.length * s.d));
+        }
+        e.start = T;
+        for (const a of e.fa){
+          const x = T + a[0] * L;
+          if (xs.length && x <= xs[xs.length - 1]) continue;
+          xs.push(x);
+          ys.push(Math.log2(a[1]));
+        }
+        T += L;
+      } else if (e.t === 'p'){
+        T += Math.round(sr * GAP_MS / 1000 * e.n);
+      } else if (e.t === 'br'){
+        e.audio = breathBuf || new Float32Array(Math.round(0.4 * sr));
+        T += e.audio.length;
+      } else if (e.t === 'gag'){
+        e.audio = gagSound(sr, rnd);
+        T += e.audio.length;
+      } else if (e.t === 'r' && raw[e.k]){
+        T += raw[e.k].length;
+      }
+    }
+    const cnt = xs.length;
+    const slope = new Float64Array(cnt);
+    if (cnt > 2){
+      const dk = [], del = [];
+      for (let i = 0; i < cnt - 1; i++){
+        dk.push(xs[i + 1] - xs[i]);
+        del.push((ys[i + 1] - ys[i]) / dk[i]);
+      }
+      for (let i = 1; i < cnt - 1; i++){
+        if (del[i - 1] * del[i] <= 0){
+          slope[i] = 0;
+        } else {
+          const w1 = 2 * dk[i] + dk[i - 1], w2 = dk[i] + 2 * dk[i - 1];
+          slope[i] = (w1 + w2) / (w1 / del[i - 1] + w2 / del[i]);
+        }
+      }
+    }
+    let ki = 0;
+    const logAt = t => {
+      if (!cnt) return Math.log2(250);
+      if (t <= xs[0]) return ys[0];
+      if (t >= xs[cnt - 1]) return ys[cnt - 1];
+      while (ki > 0 && xs[ki] > t) ki--;
+      while (ki < cnt - 2 && xs[ki + 1] <= t) ki++;
+      const h = xs[ki + 1] - xs[ki];
+      const u = (t - xs[ki]) / h;
+      const u2 = u * u, u3 = u2 * u;
+      return (2 * u3 - 3 * u2 + 1) * ys[ki] + (u3 - 2 * u2 + u) * h * slope[ki]
+        + (-2 * u3 + 3 * u2) * ys[ki + 1] + (u3 - u2) * h * slope[ki + 1];
+    };
+    const step = Math.max(1, Math.round(0.03 * sr));
+    const nv = [];
+    const noiseAt = t => {
+      const g = t / step;
+      const i = Math.floor(g);
+      while (nv.length <= i + 1) nv.push(rnd() - 0.5);
+      const w = 0.5 - 0.5 * Math.cos(Math.PI * (g - i));
+      return nv[i] + (nv[i + 1] - nv[i]) * w;
+    };
+    const shift = Math.pow(2, (level - 0.3) * Math.log2(L_MAX / L_MIN));
+
+    const chunks = [];
+    let total = 0;
+    const add = a => { chunks.push(a); total += a.length; };
+    for (const e of events){
+      if (e.t === 'n'){
+        let off = 0;
+        for (const s of e.segs){
+          const V = vowelOf(s.k);
+          if (!V) continue;
+          const t0 = e.start + off;
+          const pf = t => sr / (Math.pow(2, logAt(t0 + t)) * shift * (1 + 0.008 * noiseAt(t0 + t)));
+          add(synthVowel(V, s.d, 0, 0, null, level, sr, rnd, pf));
+          off += Math.max(1, Math.round(V.length * s.d));
+        }
+      } else if (e.t === 'p'){
+        add(new Float32Array(Math.round(sr * GAP_MS / 1000 * e.n)));
+      } else if (e.t === 'br' || e.t === 'gag'){
+        add(e.audio);
       } else if (e.t === 'r' && raw[e.k]){
         add(raw[e.k]);
       }
@@ -1583,6 +1949,12 @@
       gen.disabled = false;
       return;
     }
+    if (ver >= 2.1 && !(await ensureTense())){
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+      return;
+    }
     if (voice === 'geun'){
       const okG = await ensureGeun();
       if (!okG){
@@ -1608,7 +1980,8 @@
     const pn = parseInt($('pitch').value, 10);
     const semis = ver >= 1.8 && (voice === 'normal' || voice === 'geun') ? ((Number.isNaN(pn) ? 50 : pn) - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN) : 0;
     const keep = rate > 1.001 ? 1 / rate : 1;
-    let samples = natural ? mergeNatural(q, sr, level, keep) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun');
+    if (natural && ver >= 2.1 && !$('autotune').checked) await ensureBreath();
+    let samples = natural ? (ver >= 2.1 && !$('autotune').checked ? mergeHuman(q, sr, level, keep) : mergeNatural(q, sr, level, keep)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun');
     if (ver < 1.8){
       if (mode === 'fast') samples = stretch(samples, 1.5);
       if (mode === 'vfast') samples = stretch(samples, 2);
@@ -1629,7 +2002,8 @@
   gen.addEventListener('click', async () => {
     const key = songKey();
     if (!key || failed) return;
-    const base = buildQueue($('text').value, 1.9, $('punct').checked, $('prof').checked, $('gather').checked);
+    const songVer = parseFloat(model.value) >= 2.1 ? 2.1 : 1.9;
+    const base = buildQueue($('text').value, songVer, $('punct').checked, $('prof').checked, $('gather').checked);
     if (!base.some(i => typeof i === 'string')) return;
 
     gen.disabled = true;
@@ -1641,6 +2015,12 @@
     await loading;
     if (failed) return;
     await beepLoading;
+    if (songVer >= 2.1 && !(await ensureTense())){
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+      return;
+    }
     const basic = model.value === 'music' ? $('qual').value === 'basic' : $('voice').value.indexOf(':hq') >= 0;
     geunSing = basic && (model.value === 'music' || parseFloat(model.value) >= 2) && $('singer').value === 'geun';
     const ok = (basic ? true : await ensureSpecial()) && (geunSing ? await ensureGeun() : true);
