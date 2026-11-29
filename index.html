@@ -831,13 +831,13 @@
     return out;
   }
 
-  function merge(q, sr, whisper, keep = 1, semis = 0, geun = false){
+  function merge(q, sr, whisper, keep = 1, semis = 0, geun = false, cutAll = false){
     const memo = {};
     const piece = k => {
       if (k in memo) return memo[k];
       const gv = geun && VOWELS.has(k);
       let buf = gv ? rawG[k] : whisper && VOWELS.has(k) ? raw8[k] : raw[k];
-      if (buf && VOWELS.has(k) && keep < 1) buf = cutTail(buf, keep);
+      if (buf && (VOWELS.has(k) || (cutAll && k !== 'BEEP')) && keep < 1) buf = cutTail(buf, keep);
       const ref = gv ? GREF[k] : BASIC_REF[k];
       if (buf && !whisper && semis && ref){
         const f = Math.min(1 / L_MIN, Math.max(1 / L_MAX, ref * Math.pow(2, semis / 12)));
@@ -868,7 +868,102 @@
     return out;
   }
 
-  function synthVowel(V, d, tot, off, e, level, sr, rnd, pf = null){
+  const markCache = new WeakMap();
+
+  function estimatePeriod(x, sr){
+    const N = x.length;
+    const lo = Math.floor(sr / 450), hi = Math.floor(sr / 70);
+    const s0 = Math.floor(N * 0.3);
+    const W = Math.min(Math.floor(N * 0.4), 4000, N - s0 - hi - 1);
+    if (W < hi) return 0;
+    const sc = [];
+    for (let l = lo; l <= hi; l++){
+      let c = 0;
+      for (let i = 0; i < W; i++) c += x[s0 + i] * x[s0 + i + l];
+      sc.push(c);
+    }
+    let k0 = 1;
+    while (k0 < sc.length && sc[k0] <= sc[k0 - 1]) k0++;
+    let mx = 0;
+    for (let k = k0; k < sc.length; k++) mx = Math.max(mx, sc[k]);
+    if (!(mx > 0)) return 0;
+    for (let k = k0; k < sc.length; k++){
+      if (sc[k] >= 0.9 * mx){
+        let m = k;
+        while (m + 1 < sc.length && sc[m + 1] >= sc[m]) m++;
+        let d = 0;
+        if (m > 0 && m + 1 < sc.length){
+          const a = sc[m - 1], b = sc[m], c = sc[m + 1];
+          const den = a - 2 * b + c;
+          if (den !== 0) d = 0.5 * (a - c) / den;
+        }
+        return lo + m + d;
+      }
+    }
+    return 0;
+  }
+
+  function pulseMarks(V, sr){
+    if (markCache.has(V)) return markCache.get(V);
+    let marks = null;
+    const P = estimatePeriod(V, sr);
+    const N = V.length;
+    if (P > 8 && N > 4 * P){
+      let pos = 0, mx = 0, mn = 0;
+      const c0 = Math.floor(N * 0.3), c1 = Math.min(N - 1, Math.floor(N * 0.3 + 1.5 * P));
+      for (let i = c0; i <= c1; i++){
+        if (V[i] > mx){ mx = V[i]; }
+        if (V[i] < mn){ mn = V[i]; }
+      }
+      const sg = mx >= -mn ? 1 : -1;
+      let best = -Infinity;
+      for (let i = c0; i <= c1; i++){
+        if (sg * V[i] > best){ best = sg * V[i]; pos = i; }
+      }
+      const peakIn = (a, b) => {
+        let bi = -1, bv = -Infinity;
+        for (let i = Math.max(1, Math.ceil(a)); i <= Math.min(N - 2, Math.floor(b)); i++){
+          const v = sg * V[i];
+          if (v > bv && v >= sg * V[i - 1] && v >= sg * V[i + 1]){ bv = v; bi = i; }
+        }
+        if (bi < 0) return -1;
+        const y0 = sg * V[bi - 1], y1 = sg * V[bi], y2 = sg * V[bi + 1];
+        const den = y0 - 2 * y1 + y2;
+        return den !== 0 ? bi + 0.5 * (y0 - y2) / den : bi;
+      };
+      const fw = [pos];
+      let cur = pos;
+      for (;;){
+        const nx = peakIn(cur + 0.85 * P, cur + 1.15 * P);
+        if (nx < 0) break;
+        fw.push(nx);
+        cur = nx;
+      }
+      const bw = [];
+      cur = pos;
+      for (;;){
+        const nx = peakIn(cur - 1.15 * P, cur - 0.85 * P);
+        if (nx < 0) break;
+        bw.push(nx);
+        cur = nx;
+      }
+      marks = bw.reverse().concat(fw);
+      if (marks.length < 3) marks = null;
+    }
+    markCache.set(V, marks);
+    return marks;
+  }
+
+  function snapMark(marks, x){
+    let a = 0, b = marks.length - 1;
+    while (b - a > 1){
+      const m = (a + b) >> 1;
+      if (marks[m] <= x) a = m; else b = m;
+    }
+    return Math.abs(marks[a] - x) <= Math.abs(marks[b] - x) ? marks[a] : marks[b];
+  }
+
+  function synthVowel(V, d, tot, off, e, level, sr, rnd, pf = null, pm = null){
     const N = V.length;
     const len = Math.max(1, Math.round(N * d));
     const out = new Float32Array(len);
@@ -885,8 +980,9 @@
     let t = 0, frameEnd = 0, pc = 0;
     while (t < len + 1){
       if (t >= frameEnd){
-        const hold = Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
+        const hold = pm ? Math.max(0.006 * sr, 2 * period(t)) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
         pc = Math.min(N - 1, Math.max(0, (t + hold / 2) / d));
+        if (pm) pc = snapMark(pm, pc);
         frameEnd = t + hold;
       }
       centers.push(pc);
@@ -928,8 +1024,95 @@
     return out;
   }
 
-  function mergeNatural(q, sr, level, keep = 1){
+  function synthNucleus(parts, level, sr, rnd, pf){
+    const lens = parts.map(x => Math.max(1, Math.round(x.V.length * x.d)));
+    const starts = [];
+    let len = 0;
+    lens.forEach(l => { starts.push(len); len += l; });
+    const lo = L_MIN * sr, hi = L_MAX * sr;
+    const period = t => Math.min(hi, Math.max(lo, pf(t))) || lo;
+    const bnd = [];
+    for (let j = 1; j < parts.length; j++){
+      bnd.push({b: starts[j], X: Math.max(2, Math.min(0.03 * sr, 0.5 * Math.min(lens[j - 1], lens[j])))});
+    }
+    const ramp = (t, q) => Math.min(1, Math.max(0, (t - (q.b - q.X / 2)) / q.X));
+    const wt = (j, t) => {
+      let w = 1;
+      if (j > 0) w *= ramp(t, bnd[j - 1]);
+      if (j < parts.length - 1) w *= 1 - ramp(t, bnd[j]);
+      return w;
+    };
+    const st = parts.map(() => ({pc: 0, end: 0}));
+    const marks = [0];
+    const centers = [];
+    let t = 0;
+    while (t < len + 1){
+      const cs = [];
+      for (let j = 0; j < parts.length; j++){
+        const x = parts[j], c = st[j];
+        if (t >= c.end){
+          const hold = x.pm ? Math.max(0.006 * sr, 2 * period(t)) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
+          let pc = Math.min(x.V.length - 1, Math.max(0, (t + hold / 2 - starts[j]) / x.d));
+          if (x.pm) pc = snapMark(x.pm, pc);
+          c.pc = pc;
+          c.end = t + hold;
+        }
+        cs.push(c.pc);
+      }
+      centers.push(cs);
+      t += period(t);
+      marks.push(t);
+    }
+    const outs = parts.map(() => new Float32Array(len));
+    for (let k = 0; k < centers.length; k++){
+      const tk = marks[k];
+      const left = k > 0 ? marks[k - 1] : tk;
+      const right = marks[k + 1];
+      const from = k > 0 ? Math.ceil(left) : 0;
+      const to = Math.min(len - 1, Math.floor(right));
+      for (let j = 0; j < parts.length; j++){
+        const wj = wt(j, tk);
+        if (wj <= 0) continue;
+        const V = parts[j].V, N = V.length;
+        for (let n = from; n <= to; n++){
+          const w = n < tk
+            ? 0.5 - 0.5 * Math.cos(Math.PI * (n - left) / (tk - left))
+            : 0.5 + 0.5 * Math.cos(Math.PI * (n - tk) / (right - tk));
+          const pos = centers[k][j] + (n - tk);
+          const i0 = Math.floor(pos);
+          const f = pos - i0;
+          const a = i0 >= 0 && i0 < N ? V[i0] : 0;
+          const b = i0 + 1 >= 0 && i0 + 1 < N ? V[i0 + 1] : 0;
+          outs[j][n] += wj * w * (a + (b - a) * f);
+        }
+      }
+    }
+    const out = new Float32Array(len);
+    for (let j = 0; j < parts.length; j++){
+      let a = starts[j] + (j > 0 ? Math.floor(bnd[j - 1].X / 2) : 0);
+      let b = starts[j] + lens[j] - (j < parts.length - 1 ? Math.floor(bnd[j].X / 2) : 0);
+      if (b - a < 16){ a = starts[j]; b = starts[j] + lens[j]; }
+      let so = 0, sv = 0;
+      for (let i = a; i < b; i++) so += outs[j][i] * outs[j][i];
+      const V = parts[j].V;
+      for (let i = 0; i < V.length; i++) sv += V[i] * V[i];
+      const ro = Math.sqrt(so / (b - a)), rv = Math.sqrt(sv / V.length);
+      const g = ro > 1e-6 && rv > 0 ? Math.min(4, Math.max(0.25, rv / ro)) : 1;
+      for (let i = 0; i < len; i++) out[i] += g * outs[j][i];
+    }
+    const fade = Math.min(Math.round(0.002 * sr), len >> 2);
+    for (let i = 0; i < fade; i++){
+      const g = 0.5 - 0.5 * Math.cos(Math.PI * i / fade);
+      out[i] *= g;
+      out[len - 1 - i] *= g;
+    }
+    return out;
+  }
+
+  function mergeNatural(q, sr, level, keep = 1, cutAll = false){
     const cuts = {};
+    const rcuts = {};
+    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
     const vowelOf = k => (keep < 1 && raw8[k] ? (cuts[k] || (cuts[k] = cutTail(raw8[k], keep))) : raw8[k]);
     let seed = 20261107;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -1011,7 +1194,7 @@
       } else if (e.t === 'p'){
         add(new Float32Array(Math.round(sr * GAP_MS / 1000 * e.n)));
       } else if (e.t === 'r' && raw[e.k]){
-        add(raw[e.k]);
+        add(rawOf(e.k));
       }
     }
     const out = new Float32Array(total);
@@ -1084,8 +1267,10 @@
     {sig: ['ㅈㅏㅁ', 'ㅅㅣ', 'ㅁㅏㄴ', 'ㅣㅗ'], f: [[150], [160], [150], [150, 310]], d: [0.15, 0.1, 0.15, 0.1]}
   ];
 
-  function mergeHuman(q, sr, level, keep = 1){
+  function mergeHuman(q, sr, level, keep = 1, cutAll = false){
     const cuts = {};
+    const rcuts = {};
+    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
     const vowelOf = k => (keep < 1 && raw8[k] ? (cuts[k] || (cuts[k] = cutTail(raw8[k], keep))) : raw8[k]);
     let seed = 20261107;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -1133,6 +1318,10 @@
       }
     }
 
+    events.forEach(e => {
+      if (e.t === 'n' && e.segs.length > 1) e.segs[0].d *= 0.3;
+    });
+
     const lex = {};
     for (let i = 0; i < sylList.length; i++){
       for (const L of HUMAN_LEX){
@@ -1157,7 +1346,7 @@
       const L = lex[e.sy];
       const total = L.d * sr;
       let cons = 0;
-      for (const x of events) if (x.t === 'r' && x.sy === e.sy && raw[x.k]) cons += raw[x.k].length;
+      for (const x of events) if (x.t === 'r' && x.sy === e.sy && raw[x.k]) cons += rawOf(x.k).length;
       let have = 0;
       for (const s of e.segs){
         const V = vowelOf(s.k);
@@ -1221,9 +1410,12 @@
         const p = Math.min(1, i / span);
         const center = 290 + (200 - 290) * p;
         const amp = 40 + (50 - 40) * p;
-        const w = e.j === 0 ? (lens[e.wid] > 1 ? -0.7 : 0) : e.j === 1 ? 1 : e.j === 2 ? 0.4 : -0.3;
+        const wander = Math.sin(2 * Math.PI * (e.wid - phrase[0].wid) / 3.5 + 0.9);
+        const wl = lens[e.wid];
+        const jr = wl > 1 ? e.j / (wl - 1) : 0.5;
+        const shape = 0.3 * Math.sin(Math.PI * jr) - 0.1;
         const r = e.r || 0;
-        const f = (center + amp * w) * (r > 30 ? Math.pow(2, -2.6 * Math.pow(Math.min(1, (r - 30) / 99), 1.4)) : 1);
+        const f = (center + amp * (0.85 * wander + 0.4 * shape)) * (r > 30 ? Math.pow(2, -2.6 * Math.pow(Math.min(1, (r - 30) / 99), 1.4)) : 1);
         if (i === m - 1 && type !== 'x'){
           if (type === 'q') e.fa = [[0.2, f], [1, f * 1.45]];
           else if (type === 'c') e.fa = [[0.4, f], [1, f * 1.1]];
@@ -1279,7 +1471,7 @@
         e.audio = gagSound(sr, rnd);
         T += e.audio.length;
       } else if (e.t === 'r' && raw[e.k]){
-        T += raw[e.k].length;
+        T += rawOf(e.k).length;
       }
     }
     const cnt = xs.length;
@@ -1328,21 +1520,24 @@
     const add = a => { chunks.push(a); total += a.length; };
     for (const e of events){
       if (e.t === 'n'){
-        let off = 0;
+        const parts = [];
         for (const s of e.segs){
           const V = vowelOf(s.k);
-          if (!V) continue;
-          const t0 = e.start + off;
+          if (V) parts.push({V, d: s.d, pm: pulseMarks(V, sr)});
+        }
+        if (parts.length){
+          const t0 = e.start;
           const pf = t => sr / (Math.pow(2, logAt(t0 + t)) * shift * (1 + 0.008 * noiseAt(t0 + t)));
-          add(synthVowel(V, s.d, 0, 0, null, level, sr, rnd, pf));
-          off += Math.max(1, Math.round(V.length * s.d));
+          add(parts.length > 1
+            ? synthNucleus(parts, level, sr, rnd, pf)
+            : synthVowel(parts[0].V, parts[0].d, 0, 0, null, level, sr, rnd, pf, parts[0].pm));
         }
       } else if (e.t === 'p'){
         add(new Float32Array(Math.round(sr * GAP_MS / 1000 * e.n)));
       } else if (e.t === 'br' || e.t === 'gag'){
         add(e.audio);
       } else if (e.t === 'r' && raw[e.k]){
-        add(raw[e.k]);
+        add(rawOf(e.k));
       }
     }
     const out = new Float32Array(total);
@@ -1981,7 +2176,7 @@
     const semis = ver >= 1.8 && (voice === 'normal' || voice === 'geun') ? ((Number.isNaN(pn) ? 50 : pn) - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN) : 0;
     const keep = rate > 1.001 ? 1 / rate : 1;
     if (natural && ver >= 2.1 && !$('autotune').checked) await ensureBreath();
-    let samples = natural ? (ver >= 2.1 && !$('autotune').checked ? mergeHuman(q, sr, level, keep) : mergeNatural(q, sr, level, keep)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun');
+    let samples = natural ? (ver >= 2.1 && !$('autotune').checked ? mergeHuman(q, sr, level, keep, ver >= 2.1) : mergeNatural(q, sr, level, keep, ver >= 2.1)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
     if (ver < 1.8){
       if (mode === 'fast') samples = stretch(samples, 1.5);
       if (mode === 'vfast') samples = stretch(samples, 2);
