@@ -954,16 +954,20 @@
     return marks;
   }
 
-  function snapMark(marks, x){
+  function pulseIndex(marks, x){
     let a = 0, b = marks.length - 1;
     while (b - a > 1){
       const m = (a + b) >> 1;
       if (marks[m] <= x) a = m; else b = m;
     }
-    return Math.abs(marks[a] - x) <= Math.abs(marks[b] - x) ? marks[a] : marks[b];
+    return Math.abs(marks[a] - x) <= Math.abs(marks[b] - x) ? a : b;
   }
 
-  function synthVowel(V, d, tot, off, e, level, sr, rnd, pf = null, pm = null){
+  function snapMark(marks, x){
+    return marks[pulseIndex(marks, x)];
+  }
+
+  function synthVowel(V, d, tot, off, e, level, sr, rnd, pf = null, pm = null, fine = false){
     const N = V.length;
     const len = Math.max(1, Math.round(N * d));
     const out = new Float32Array(len);
@@ -980,7 +984,7 @@
     let t = 0, frameEnd = 0, pc = 0;
     while (t < len + 1){
       if (t >= frameEnd){
-        const hold = pm ? Math.max(0.006 * sr, 2 * period(t)) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
+        const hold = pm ? (fine ? Math.max(0.003 * sr, period(t)) : Math.max(0.006 * sr, 2 * period(t))) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
         pc = Math.min(N - 1, Math.max(0, (t + hold / 2) / d));
         if (pm) pc = snapMark(pm, pc);
         frameEnd = t + hold;
@@ -1024,7 +1028,7 @@
     return out;
   }
 
-  function synthNucleus(parts, level, sr, rnd, pf){
+  function synthNucleus(parts, level, sr, rnd, pf, fine = false){
     const lens = parts.map(x => Math.max(1, Math.round(x.V.length * x.d)));
     const starts = [];
     let len = 0;
@@ -1042,16 +1046,54 @@
       if (j < parts.length - 1) w *= 1 - ramp(t, bnd[j]);
       return w;
     };
+    const outs = parts.map(() => new Float32Array(len));
+    if (fine && parts.every(x => x.pm)){
+      const sums = parts.map(() => new Float32Array(len));
+      let u = 0;
+      while (u < len + 1){
+        for (let j = 0; j < parts.length; j++){
+          const wj = wt(j, u);
+          if (wj <= 0) continue;
+          const x = parts[j], pm = x.pm, V = x.V, N = V.length;
+          const tau = Math.min(N - 1, Math.max(0, (u - starts[j]) / x.d));
+          let k0 = pulseIndex(pm, tau);
+          if (pm[k0] > tau && k0 > 0) k0--;
+          const k1 = Math.min(pm.length - 1, k0 + 1);
+          const gap = pm[k1] - pm[k0];
+          const al = gap > 0 ? Math.min(1, Math.max(0, (tau - pm[k0]) / gap)) : 0;
+          const W = Math.max(8, gap > 0 ? gap : k0 > 0 ? pm[k0] - pm[k0 - 1] : 100);
+          const from = Math.max(0, Math.ceil(u - W));
+          const to = Math.min(len - 1, Math.floor(u + W));
+          const sample = p => {
+            const i0 = Math.floor(p);
+            const f = p - i0;
+            const a = i0 >= 0 && i0 < N ? V[i0] : 0;
+            const b = i0 + 1 >= 0 && i0 + 1 < N ? V[i0 + 1] : 0;
+            return a + (b - a) * f;
+          };
+          for (let n = from; n <= to; n++){
+            const w = 0.5 + 0.5 * Math.cos(Math.PI * (n - u) / W);
+            const v = (1 - al) * sample(pm[k0] + (n - u)) + al * sample(pm[k1] + (n - u));
+            outs[j][n] += wj * w * v;
+            sums[j][n] += wj * w;
+          }
+        }
+        u += period(u);
+      }
+      for (let j = 0; j < parts.length; j++){
+        for (let n = 0; n < len; n++) outs[j][n] /= Math.max(sums[j][n], 1);
+      }
+    }
     const st = parts.map(() => ({pc: 0, end: 0}));
     const marks = [0];
     const centers = [];
     let t = 0;
-    while (t < len + 1){
+    while (!(fine && parts.every(x => x.pm)) && t < len + 1){
       const cs = [];
       for (let j = 0; j < parts.length; j++){
         const x = parts[j], c = st[j];
         if (t >= c.end){
-          const hold = x.pm ? Math.max(0.006 * sr, 2 * period(t)) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
+          const hold = x.pm ? (fine ? Math.max(0.003 * sr, period(t)) : Math.max(0.006 * sr, 2 * period(t))) : Math.max(HOLD_MIN * sr, HOLD_PERIODS * period(t));
           let pc = Math.min(x.V.length - 1, Math.max(0, (t + hold / 2 - starts[j]) / x.d));
           if (x.pm) pc = snapMark(x.pm, pc);
           c.pc = pc;
@@ -1063,7 +1105,6 @@
       t += period(t);
       marks.push(t);
     }
-    const outs = parts.map(() => new Float32Array(len));
     for (let k = 0; k < centers.length; k++){
       const tk = marks[k];
       const left = k > 0 ? marks[k - 1] : tk;
@@ -1267,7 +1308,7 @@
     {sig: ['ㅈㅏㅁ', 'ㅅㅣ', 'ㅁㅏㄴ', 'ㅣㅗ'], f: [[150], [160], [150], [150, 310]], d: [0.15, 0.1, 0.15, 0.1]}
   ];
 
-  function mergeHuman(q, sr, level, keep = 1, cutAll = false){
+  function mergeHuman(q, sr, level, keep = 1, cutAll = false, smooth = false){
     const cuts = {};
     const rcuts = {};
     const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
@@ -1410,7 +1451,8 @@
         const p = Math.min(1, i / span);
         const center = 290 + (200 - 290) * p;
         const amp = 40 + (50 - 40) * p;
-        const wander = Math.sin(2 * Math.PI * (e.wid - phrase[0].wid) / 3.5 + 0.9);
+        const wpos = (e.wid - phrase[0].wid) + (smooth && lens[e.wid] > 1 ? e.j / lens[e.wid] : 0);
+        const wander = Math.sin(2 * Math.PI * wpos / 3.5 + 0.9);
         const wl = lens[e.wid];
         const jr = wl > 1 ? e.j / (wl - 1) : 0.5;
         const shape = 0.3 * Math.sin(Math.PI * jr) - 0.1;
@@ -1504,14 +1546,19 @@
       return (2 * u3 - 3 * u2 + 1) * ys[ki] + (u3 - 2 * u2 + u) * h * slope[ki]
         + (-2 * u3 + 3 * u2) * ys[ki + 1] + (u3 - u2) * h * slope[ki + 1];
     };
-    const step = Math.max(1, Math.round(0.03 * sr));
+    const step = Math.max(1, Math.round((smooth ? 0.08 : 0.03) * sr));
     const nv = [];
     const noiseAt = t => {
       const g = t / step;
       const i = Math.floor(g);
-      while (nv.length <= i + 1) nv.push(rnd() - 0.5);
-      const w = 0.5 - 0.5 * Math.cos(Math.PI * (g - i));
-      return nv[i] + (nv[i + 1] - nv[i]) * w;
+      const f = g - i;
+      while (nv.length <= i + 3) nv.push(rnd() - 0.5);
+      if (!smooth){
+        const w = 0.5 - 0.5 * Math.cos(Math.PI * f);
+        return nv[i] + (nv[i + 1] - nv[i]) * w;
+      }
+      const a = i > 0 ? nv[i - 1] : nv[i], b = nv[i], c = nv[i + 1], d = nv[i + 2];
+      return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
     };
     const shift = Math.pow(2, (level - 0.3) * Math.log2(L_MAX / L_MIN));
 
@@ -1528,9 +1575,9 @@
         if (parts.length){
           const t0 = e.start;
           const pf = t => sr / (Math.pow(2, logAt(t0 + t)) * shift * (1 + 0.008 * noiseAt(t0 + t)));
-          add(parts.length > 1
-            ? synthNucleus(parts, level, sr, rnd, pf)
-            : synthVowel(parts[0].V, parts[0].d, 0, 0, null, level, sr, rnd, pf, parts[0].pm));
+          add(parts.length > 1 || (smooth && parts[0].pm)
+            ? synthNucleus(parts, level, sr, rnd, pf, smooth)
+            : synthVowel(parts[0].V, parts[0].d, 0, 0, null, level, sr, rnd, pf, parts[0].pm, smooth));
         }
       } else if (e.t === 'p'){
         add(new Float32Array(Math.round(sr * GAP_MS / 1000 * e.n)));
@@ -2175,8 +2222,8 @@
     const pn = parseInt($('pitch').value, 10);
     const semis = ver >= 1.8 && (voice === 'normal' || voice === 'geun') ? ((Number.isNaN(pn) ? 50 : pn) - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN) : 0;
     const keep = rate > 1.001 ? 1 / rate : 1;
-    if (natural && ver >= 2.1 && !$('autotune').checked) await ensureBreath();
-    let samples = natural ? (ver >= 2.1 && !$('autotune').checked ? mergeHuman(q, sr, level, keep, ver >= 2.1) : mergeNatural(q, sr, level, keep, ver >= 2.1)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
+    if (natural && ver >= 2.1) await ensureBreath();
+    let samples = natural ? (ver >= 2.1 ? mergeHuman(q, sr, level, keep, true, !$('autotune').checked) : mergeNatural(q, sr, level, keep, false)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
     if (ver < 1.8){
       if (mode === 'fast') samples = stretch(samples, 1.5);
       if (mode === 'vfast') samples = stretch(samples, 2);
