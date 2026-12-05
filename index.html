@@ -1325,6 +1325,14 @@
     {sig: ['ㅈㅔ', 'ㅈㅔ', 'ㅣ', 'ㅣㅏ'], f: [[240], [480], [460], [450, 220]], d: [0.2, 0.2, 0.2, 1]}
   ];
 
+  function screamAt(list, i){
+    if (list[i].keys.join('') !== 'ㅡ') return 0;
+    let n = 1;
+    while (i + n < list.length && !list[i + n].brk && list[i + n].keys.join('') === 'ㅏ') n++;
+    if (i + n < list.length && !list[i + n].brk && list[i + n].keys.join('') === 'ㅏㄱ') return n + 1;
+    return 0;
+  }
+
   function mergeHuman(q, sr, level, keep = 1, cutAll = false, smooth = false){
     const cuts = {};
     const rcuts = {};
@@ -1381,7 +1389,17 @@
     });
 
     const lex = {};
+    const screamEnds = [];
     for (let i = 0; i < sylList.length; i++){
+      const sn = screamAt(sylList, i);
+      if (sn){
+        for (let k = 0; k < sn; k++){
+          lex[sylList[i + k].sy] = k === 0 ? {f: [2400], d: 0.05 * keep} : {f: [2600], d: (k === sn - 1 ? 0.35 : 0.2) * keep};
+        }
+        screamEnds.push(sylList[i + sn - 1].sy);
+        i += sn - 1;
+        continue;
+      }
       for (const L of HUMAN_LEX){
         const n = L.sig.length;
         if (i + n > sylList.length) continue;
@@ -1457,6 +1475,19 @@
       }
     });
     events = planned;
+    screamEnds.forEach(sy => {
+      let at = -1;
+      events.forEach((e, i) => {
+        if (e.sy === sy && (e.t === 'n' || e.t === 'r')) at = i;
+      });
+      if (at < 0) return;
+      const extra = [];
+      for (let k = 0; k < 3; k++){
+        extra.push({t: 'br', pt: 'd'});
+        for (let h = 0; h < 9; h++) extra.push({t: 'r', k: 'ㅎ', sy: -1});
+      }
+      events.splice(at + 1, 0, ...extra);
+    });
 
     const lens = [];
     let phrase = [], wid = 0, j = 0;
