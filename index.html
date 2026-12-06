@@ -580,6 +580,7 @@ const RICA_B64 = {
     settings.style.display = settings.style.display === 'none' ? 'block' : 'none';
   });
   $('voice').addEventListener('change', syncModel);
+  $('pq').addEventListener('change', syncModel);
 
   const JINGLE_V1 = 'c4 0.3s d4 0.3s e4 0.3s f4 0.3s g4 0.3s a4 0.3s b4 0.3s c5 0.3s';
   const JINGLE_V2 = 'g3 0.3s b4 0.3s c4 0.3s f3 0.3s g3 0.3s f3 0.3s g3 0.3s c4 0.3s';
@@ -2887,19 +2888,19 @@ const RICA_B64 = {
   }
 
   function tileTo(src, T){
-    if (!src || T <= src.length) return src;
+    if (!src || !T || T <= src.length) return src;
     const len = src.length;
-    const xf = Math.max(1, Math.min(len >> 2, 48));
-    const out = new Float32Array(T);
-    let pos = 0;
-    while (pos < T){
-      for (let i = 0; i < len && pos + i < T; i++){
+    const n = Math.max(1, Math.round(T / len));
+    const f = Math.max(1, Math.min(len >> 3, 8));
+    const out = new Float32Array(n * len);
+    for (let r = 0; r < n; r++){
+      const base = r * len;
+      for (let i = 0; i < len; i++){
         let w = 1;
-        if (pos > 0 && i < xf) w *= i / xf;
-        if (i >= len - xf) w *= (len - i) / xf;
-        out[pos + i] += src[i] * w;
+        if (i < f) w = i / f;
+        if (i >= len - f) w *= (len - i) / f;
+        out[base + i] = src[i] * w;
       }
-      pos += len - xf;
     }
     return out;
   }
