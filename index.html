@@ -41,7 +41,13 @@
   #msg{text-align:center;margin-top:14px;font-size:15px;color:var(--sub);min-height:22px}
   #msg.err{color:var(--bad)}
   #result{display:none;margin-top:14px}
-  audio{width:100%}
+  audio{display:none}
+  .rp{background:#15131c;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .rp-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  button.ctl{width:44px;height:44px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center}
+  button.ctl.stop{background:#2b2639;color:var(--fg);border:1px solid var(--line)}
+  #ptime{margin-left:auto;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+  #wave{display:block;width:100%;height:96px;cursor:pointer;border-radius:8px;background:#110f17}
   #result .btn{display:block;text-align:center;margin-top:10px}
   footer{padding:18px 16px 26px;font-size:12px;color:var(--sub);text-align:center}
   button#demo{width:100%;margin-top:10px;padding:11px 22px;font-size:15px}
@@ -175,8 +181,16 @@
     </div>
     <div id="msg"></div>
     <div id="result">
-      <audio id="player" controls></audio>
-      <a id="dl" class="btn sec" download="rica-voice.wav">wav 다운로드</a>
+      <audio id="player"></audio>
+      <div class="rp">
+        <div class="rp-bar">
+          <button id="pp" class="ctl" type="button" aria-label="재생 또는 일시정지">▶</button>
+          <button id="pstop" class="ctl stop" type="button" aria-label="정지">⏹</button>
+          <span id="ptime">0:00 / 0:00</span>
+        </div>
+        <canvas id="wave"></canvas>
+      </div>
+      <a id="dl" class="btn sec" download="rica-voice.wav">wav 저장</a>
     </div>
   </div>
 </main>
@@ -2551,12 +2565,160 @@ const RICA_B64 = {
   }
 
   let lastUrl = null;
+  let demoRun = false;
+  let demoAudio = null;
+  let waveSamples = null;
+  let waveSr = 48000;
+  let waveCols = null;
+  const waveEl = $('wave'), ptime = $('ptime');
+  const fmt = t => {
+    t = Math.max(0, Math.floor(t || 0));
+    return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  };
+  const waveDur = () => (Number.isFinite(player.duration) && player.duration > 0 ? player.duration : (waveSamples ? waveSamples.length / waveSr : 0));
+
+  function buildCols(){
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(waveEl.clientWidth * dpr));
+    const h = Math.max(1, Math.round(waveEl.clientHeight * dpr));
+    if (waveEl.width !== w) waveEl.width = w;
+    if (waveEl.height !== h) waveEl.height = h;
+    waveCols = null;
+    if (!waveSamples || !waveSamples.length) return;
+    const n = waveSamples.length;
+    const cols = new Float32Array(w);
+    let peak = 0;
+    for (let x = 0; x < w; x++){
+      const a = Math.floor(x * n / w), b = Math.max(a + 1, Math.floor((x + 1) * n / w));
+      let best = 0;
+      for (let i = a; i < b && i < n; i++) if (Math.abs(waveSamples[i]) > Math.abs(best)) best = waveSamples[i];
+      cols[x] = best;
+      peak = Math.max(peak, Math.abs(best));
+    }
+    if (peak > 0) for (let x = 0; x < w; x++) cols[x] /= peak;
+    waveCols = cols;
+  }
+
+  function drawWave(){
+    const g = waveEl.getContext('2d');
+    const w = waveEl.width, h = waveEl.height;
+    g.clearRect(0, 0, w, h);
+    const mid = h / 2, amp = h * 0.42;
+    g.lineWidth = Math.max(1, (window.devicePixelRatio || 1) * 1.2);
+    g.lineJoin = 'round';
+    g.strokeStyle = '#332e42';
+    g.beginPath();
+    g.moveTo(0, mid);
+    g.lineTo(w, mid);
+    g.stroke();
+    if (!waveCols) return;
+    const dur = waveDur();
+    const prog = dur > 0 ? Math.min(1, player.currentTime / dur) : 0;
+    const px = prog * w;
+    const trace = (from, to) => {
+      g.beginPath();
+      for (let x = from; x <= to && x < w; x++){
+        const y = mid - waveCols[x] * amp;
+        if (x === from) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    };
+    g.strokeStyle = '#6d5a99';
+    trace(0, w - 1);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, px, h);
+    g.clip();
+    g.strokeStyle = '#b78cff';
+    trace(0, w - 1);
+    g.restore();
+    g.strokeStyle = '#f0ecf8';
+    g.beginPath();
+    g.moveTo(px, 0);
+    g.lineTo(px, h);
+    g.stroke();
+  }
+
+  function syncPlayer(){
+    $('pp').textContent = !player.paused && !player.ended ? '⏸' : '▶';
+    ptime.textContent = fmt(player.currentTime) + ' / ' + fmt(waveDur());
+    drawWave();
+  }
+
+  function tick(){
+    syncPlayer();
+    if (!player.paused && !player.ended) requestAnimationFrame(tick);
+  }
+
+  async function loadWave(blob){
+    const buf = await blob.arrayBuffer();
+    const v = new DataView(buf);
+    waveSr = v.getUint32(24, true);
+    const n = (buf.byteLength - 44) >> 1;
+    const f = new Float32Array(n);
+    for (let i = 0; i < n; i++) f[i] = v.getInt16(44 + i * 2, true) / 32768;
+    waveSamples = f;
+    buildCols();
+    syncPlayer();
+  }
+
+  $('pp').addEventListener('click', () => {
+    if (player.paused || player.ended) player.play().catch(() => {});
+    else player.pause();
+  });
+  $('pstop').addEventListener('click', () => {
+    player.pause();
+    player.currentTime = 0;
+    syncPlayer();
+  });
+  waveEl.addEventListener('click', e => {
+    const d = waveDur();
+    if (!d) return;
+    const r = waveEl.getBoundingClientRect();
+    player.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * d;
+    syncPlayer();
+  });
+  player.addEventListener('play', tick);
+  player.addEventListener('pause', syncPlayer);
+  player.addEventListener('ended', syncPlayer);
+  player.addEventListener('timeupdate', syncPlayer);
+  player.addEventListener('loadedmetadata', syncPlayer);
+  window.addEventListener('resize', () => {
+    if (result.style.display === 'block'){
+      buildCols();
+      syncPlayer();
+    }
+  });
+
+  function deliver(blob, isDemo){
+    if (isDemo){
+      if (demoAudio){
+        demoAudio.pause();
+        URL.revokeObjectURL(demoAudio.src);
+      }
+      const u = URL.createObjectURL(blob);
+      demoAudio = new Audio(u);
+      demoAudio.addEventListener('ended', () => URL.revokeObjectURL(u));
+      demoAudio.play().catch(() => {});
+      return;
+    }
+    if (demoAudio) demoAudio.pause();
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(blob);
+    player.src = lastUrl;
+    dl.href = lastUrl;
+    result.style.display = 'block';
+    loadWave(blob).then(() => player.play().catch(() => {}));
+  }
   gen.addEventListener('click', () => {
     if (model.value !== 'device') return;
     const t = $('text').value.trim();
     if (!t) return;
-    result.style.display = 'none';
-    player.pause();
+    const isDemo = demoRun;
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
     if (!('speechSynthesis' in window)){
       msg.className = 'err';
       msg.textContent = ERR;
@@ -2576,6 +2738,7 @@ const RICA_B64 = {
   gen.addEventListener('click', async () => {
     if (model.value === 'device' || model.value === 'quick' || songKey()) return;
     if (failed) return;
+    const isDemo = demoRun;
     const ver = parseFloat(model.value);
     const punctOn = $('punct').checked;
     const mode = ver >= 1.3 ? speed.value : 'normal';
@@ -2600,8 +2763,10 @@ const RICA_B64 = {
     if (!q.some(i => typeof i === 'string' || (i && i.v))) return;
 
     gen.disabled = true;
-    result.style.display = 'none';
-    player.pause();
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
     msg.className = '';
     msg.textContent = 'rica가 음성을 합성하고 있어요.';
 
@@ -2656,15 +2821,9 @@ const RICA_B64 = {
     }
 
     const blob = encodeWav(samples, sr);
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(blob);
-    player.src = lastUrl;
-    dl.href = lastUrl;
-
     msg.textContent = '';
-    result.style.display = 'block';
     gen.disabled = false;
-    player.play().catch(() => {});
+    deliver(blob, isDemo);
   });
 
 
@@ -2672,12 +2831,24 @@ const RICA_B64 = {
   const QUICK_VOWELS = [...'ㅏㅓㅗㅜㅡㅣㅐㅔ'];
   const QUICK_NOISE = new Set(['ㅅ', 'ㅎ']);
   const QUICK_KEYS = [...QUICK_VOWELS, ...'ㅎㅇㅅㅁㄴ', CODA_L];
+  const QUICK_ALT = ['ㄹ', CODA_L, '\u1105'];
   const QUICK_SEC = {vowel: 0.07, tone: 0.04, noise: 0.05};
   const quickBuf = {};
   let quickPromise = null;
 
   async function loadQuickPiece(k){
-    const ab = await decodeSource(encodeURIComponent(k + QUICK_TAG) + '.wav');
+    const names = [k];
+    if (k === CODA_L) QUICK_ALT.forEach(a => { if (!names.includes(a)) names.push(a); });
+    let ab = null, err = null;
+    for (const n of names){
+      try {
+        ab = await decodeSource(encodeURIComponent(n + QUICK_TAG) + '.wav');
+        break;
+      } catch (e) {
+        err = e;
+      }
+    }
+    if (!ab) throw err;
     const mono = new Float32Array(ab.length);
     for (let c = 0; c < ab.numberOfChannels; c++){
       const d = ab.getChannelData(c);
@@ -2689,7 +2860,9 @@ const RICA_B64 = {
   function ensureQuick(){
     if (!quickPromise){
       quickPromise = loading.then(() => Promise.all(QUICK_KEYS.map(async k => {
-        quickBuf[k] = await loadQuickPiece(k);
+        try {
+          quickBuf[k] = await loadQuickPiece(k);
+        } catch (e) {}
       }))).then(() => true, () => {
         quickPromise = null;
         return false;
@@ -2770,12 +2943,15 @@ const RICA_B64 = {
 
   gen.addEventListener('click', async () => {
     if (model.value !== 'quick' || failed) return;
+    const isDemo = demoRun;
     const q = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked);
     if (!q.some(i => typeof i === 'string')) return;
 
     gen.disabled = true;
-    result.style.display = 'none';
-    player.pause();
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
     msg.className = '';
     msg.textContent = 'rica가 음성을 합성하고 있어요.';
 
@@ -2797,27 +2973,24 @@ const RICA_B64 = {
     const samples = mergeQuick(q, sr, slow * 0.5, Math.min(1, 0.5 * slow));
 
     const blob = encodeWav(samples, sr);
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(blob);
-    player.src = lastUrl;
-    dl.href = lastUrl;
-
     msg.textContent = '';
-    result.style.display = 'block';
     gen.disabled = false;
-    player.play().catch(() => {});
+    deliver(blob, isDemo);
   });
 
   gen.addEventListener('click', async () => {
     const key = songKey();
     if (!key || failed) return;
+    const isDemo = demoRun;
     const songVer = parseFloat(model.value) >= 2.1 ? 2.1 : 1.9;
     const base = buildQueue($('text').value, songVer, $('punct').checked, $('prof').checked, $('gather').checked);
     if (!base.some(i => typeof i === 'string')) return;
 
     gen.disabled = true;
-    result.style.display = 'none';
-    player.pause();
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
     msg.className = '';
     msg.textContent = 'rica가 음성을 합성하고 있어요.';
 
@@ -2855,15 +3028,9 @@ const RICA_B64 = {
       ? singChorus(base, sr, [lead].concat(CHOIR[key]), tempo, semis, basic, $('wordNote').checked, !!autoVoice)
       : singSong(base, sr, lead, tempo, semis, basic, $('wordNote').checked);
     const blob = encodeWav(samples, sr);
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(blob);
-    player.src = lastUrl;
-    dl.href = lastUrl;
-
     msg.textContent = '';
-    result.style.display = 'block';
     gen.disabled = false;
-    player.play().catch(() => {});
+    deliver(blob, isDemo);
   });
 
   const SONG_TITLES = {
@@ -2945,7 +3112,7 @@ const RICA_B64 = {
       bellPromise = Promise.all(BELL_FILES.map(decodeSource)).then(bufs => bufs.map((ab0, bi) => {
         let ab = ab0;
         if (bi === 1){
-          const cut = Math.min(ab0.length - 1, Math.round(0.6 * ab0.sampleRate));
+          const cut = Math.min(ab0.length - 1, Math.round(0.06 * ab0.sampleRate));
           ab = ctx.createBuffer(ab0.numberOfChannels, ab0.length - cut, ab0.sampleRate);
           for (let c = 0; c < ab0.numberOfChannels; c++) ab.copyToChannel(ab0.getChannelData(c).subarray(cut), c);
         }
@@ -3153,7 +3320,9 @@ const RICA_B64 = {
     const box = $('text');
     const saved = box.value;
     box.value = DEMO_TEXT;
+    demoRun = true;
     gen.click();
+    demoRun = false;
     box.value = saved;
   });
 
