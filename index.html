@@ -2829,40 +2829,27 @@ const RICA_B64 = {
 
   const QUICK_TAG = '(rica_quick)';
   const QUICK_VOWELS = [...'ㅏㅓㅗㅜㅡㅣㅐㅔ'];
-  const QUICK_NOISE = new Set(['ㅅ', 'ㅎ']);
   const QUICK_KEYS = [...QUICK_VOWELS, ...'ㅎㅇㅅㅁㄴ', CODA_L];
-  const QUICK_ALT = ['ㄹ', CODA_L, '\u1105'];
-  const QUICK_SEC = {vowel: 0.07, tone: 0.04, noise: 0.05};
+  const QUICK_ALT = ['ㄹ', CODA_L, 'ᄅ'];
   const quickBuf = {};
   let quickPromise = null;
 
   async function loadQuickPiece(k){
     const names = [k];
     if (k === CODA_L) QUICK_ALT.forEach(a => { if (!names.includes(a)) names.push(a); });
-    let ab = null, err = null;
     for (const n of names){
       try {
-        ab = await decodeSource(encodeURIComponent(n + QUICK_TAG) + '.wav');
-        break;
-      } catch (e) {
-        err = e;
-      }
+        return await loadWav(encodeURIComponent(n + QUICK_TAG) + '.wav');
+      } catch (e) {}
     }
-    if (!ab) throw err;
-    const mono = new Float32Array(ab.length);
-    for (let c = 0; c < ab.numberOfChannels; c++){
-      const d = ab.getChannelData(c);
-      for (let i = 0; i < d.length; i++) mono[i] += d[i] / ab.numberOfChannels;
-    }
-    return mono;
+    return null;
   }
 
   function ensureQuick(){
     if (!quickPromise){
       quickPromise = loading.then(() => Promise.all(QUICK_KEYS.map(async k => {
-        try {
-          quickBuf[k] = await loadQuickPiece(k);
-        } catch (e) {}
+        const buf = await loadQuickPiece(k);
+        if (buf) quickBuf[k] = buf;
       }))).then(() => true, () => {
         quickPromise = null;
         return false;
@@ -2871,44 +2858,12 @@ const RICA_B64 = {
     return quickPromise;
   }
 
-  function quickTile(c, sec, sr, flip){
-    const n = Math.max(c.length, Math.round(sec * sr));
-    const xf = Math.max(2, Math.min(c.length >> 3, Math.round(0.0006 * sr)));
-    const hop = c.length - xf;
-    const out = new Float32Array(n + c.length);
-    let pos = 0, k = 0;
-    while (pos < n){
-      for (let i = 0; i < c.length; i++){
-        let w = 1;
-        if (pos > 0 && i < xf) w = 0.5 - 0.5 * Math.cos(Math.PI * (i + 0.5) / xf);
-        if (i >= c.length - xf) w *= 0.5 + 0.5 * Math.cos(Math.PI * (i - (c.length - xf) + 0.5) / xf);
-        out[pos + i] += c[flip && k % 2 ? c.length - 1 - i : i] * w;
-      }
-      pos += hop;
-      k++;
-    }
-    const res = out.subarray(0, n);
-    const f = Math.min(n >> 2, Math.round(0.002 * sr));
-    for (let i = 0; i < f; i++){
-      const g = 0.5 - 0.5 * Math.cos(Math.PI * i / f);
-      res[i] *= g;
-      res[n - 1 - i] *= g;
-    }
-    return res;
-  }
-
-  function mergeQuick(q, sr, factor, keep){
+  function mergeQuick(q, sr, keep){
     const memo = {};
     const piece = k => {
       if (k in memo) return memo[k];
-      let buf;
-      if (quickBuf[k]){
-        const kind = QUICK_VOWELS.includes(k) ? 'vowel' : QUICK_NOISE.has(k) ? 'noise' : 'tone';
-        buf = quickTile(quickBuf[k], QUICK_SEC[kind] * factor, sr, kind === 'noise');
-      } else {
-        buf = raw[k];
-        if (buf && k !== 'BEEP' && keep < 1) buf = cutTail(buf, keep);
-      }
+      let buf = quickBuf[k] || raw[k];
+      if (buf && k !== 'BEEP' && keep < 1) buf = cutTail(buf, keep);
       memo[k] = buf;
       return buf;
     };
@@ -2916,7 +2871,7 @@ const RICA_B64 = {
     let total = 0;
     for (const it of q){
       if (typeof it === 'number'){
-        const n = Math.round(sr * GAP_MS / 1000 * it * factor);
+        const n = Math.round(sr * GAP_MS / 1000 * it);
         parts.push(n);
         total += n;
       } else if (typeof it === 'string'){
@@ -2944,8 +2899,18 @@ const RICA_B64 = {
   gen.addEventListener('click', async () => {
     if (model.value !== 'quick' || failed) return;
     const isDemo = demoRun;
-    const q = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked);
-    if (!q.some(i => typeof i === 'string')) return;
+    const base = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked);
+    if (!base.some(i => typeof i === 'string')) return;
+    const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
+    let cRep = 1, vRep = 1, rate = 1;
+    if (pct < 50){
+      const step = 50 - pct;
+      cRep = 1 + Math.ceil(step / 2);
+      vRep = 1 + Math.floor(step / 2);
+    } else if (pct > 50){
+      rate = 1 + (pct - 50) * 3 / 50;
+    }
+    const q = repeatPieces(base, cRep, vRep, false);
 
     gen.disabled = true;
     if (!isDemo){
@@ -2961,21 +2926,16 @@ const RICA_B64 = {
       gen.disabled = false;
     };
     await loading;
-    if (failed) return;
+    if (failed) return fail();
     await beepLoading;
     if (q.includes('BEEP') && !raw.BEEP) return fail();
     if (!(await ensureQuick())) return fail();
 
-    const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
-    const rate = pct > 50 ? 1 + (pct - 50) * 3 / 50 : 1;
-    const slow = pct < 50 ? 1 + (50 - pct) / 50 * 2 : 1 / rate;
     const sr = ctx.sampleRate;
-    const samples = mergeQuick(q, sr, slow * 0.5, Math.min(1, 0.5 * slow));
-
-    const blob = encodeWav(samples, sr);
+    const samples = mergeQuick(q, sr, rate > 1.001 ? 1 / rate : 1);
     msg.textContent = '';
     gen.disabled = false;
-    deliver(blob, isDemo);
+    deliver(encodeWav(samples, sr), isDemo);
   });
 
   gen.addEventListener('click', async () => {
