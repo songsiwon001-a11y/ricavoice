@@ -44,6 +44,7 @@
   audio{width:100%}
   #result .btn{display:block;text-align:center;margin-top:10px}
   footer{padding:18px 16px 26px;font-size:12px;color:var(--sub);text-align:center}
+  button#demo{width:100%;margin-top:10px;padding:11px 22px;font-size:15px}
   #songTools{display:none;gap:10px;margin-top:10px}
   #songTools button{flex:1;padding:12px 10px;font-size:15px}
 </style>
@@ -56,6 +57,7 @@
     <div class="model">
       <label for="model">모델</label>
       <select id="model">
+        <option value="quick">rica quick</option>
         <option value="2.1" selected>rica2.1</option>
         <option value="2.0">rica2.0</option>
         <option value="1.9">rica1.9</option>
@@ -159,6 +161,7 @@
     </div>
     <textarea id="text" placeholder="텍스트를 입력하세요"></textarea>
     <button id="gen">생성</button>
+    <button id="demo" class="btn sec" type="button">데모 듣기</button>
     <div class="field" id="demoRow" style="display:none">
       <p class="grp">데모 재생 엔진</p>
       <select id="demoEngine">
@@ -304,6 +307,7 @@ const RICA_B64 = {
   const model = $('model'), gear = $('gear'), settings = $('settings'), speed = $('speed');
   const infoBtn = $('info'), infoBox = $('modelInfo');
   const DESC = {
+    'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick를 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -488,11 +492,12 @@ const RICA_B64 = {
   function syncModel(){
     const ver = parseFloat(model.value);
     const music = model.value === 'music';
-    const hasSettings = music || ver >= 1.3;
+    const quick = model.value === 'quick';
+    const hasSettings = music || quick || ver >= 1.3;
     const v18 = ver >= 1.8;
     gear.style.display = hasSettings ? '' : 'none';
-    $('profRow').style.display = ver >= 1.4 || music ? '' : 'none';
-    $('numRow').style.display = ver >= 1.6 || music ? '' : 'none';
+    $('profRow').style.display = ver >= 1.4 || music || quick ? '' : 'none';
+    $('numRow').style.display = ver >= 1.6 || music || quick ? '' : 'none';
     const voiceEl = $('voice');
     const want = ver >= 2 ? VOICES.concat(GEUN, SONG_VOICES_20) : ver >= 1.9 ? VOICES.concat(SONG_VOICES) : VOICES;
     if (voiceEl.options.length !== want.length){
@@ -524,13 +529,14 @@ const RICA_B64 = {
       ensureGasp();
     }
     $('pitchRow').style.display = music || (v18 && (vt === 'natural' || vt === 'normal' || vt === 'geun' || sk)) ? '' : 'none';
-    $('speedSel').style.display = v18 || music ? 'none' : '';
-    $('speedRange').style.display = v18 || music ? '' : 'none';
+    $('speedSel').style.display = v18 || music || quick ? 'none' : '';
+    $('speedRange').style.display = v18 || music || quick ? '' : 'none';
     const pv = pitchVals[pitchKey()];
     $('pitch').value = pv;
     $('pitchVal').textContent = pv + '%';
     if ((v18 && vt !== 'normal' && vt !== 'geun') || music) ensureSpecial();
     if (ver >= 2 && vt === 'geun') ensureGeun();
+    if (quick) ensureQuick();
     if (ver >= 2.1) ensureTense();
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
@@ -540,9 +546,9 @@ const RICA_B64 = {
       msg.textContent = dev ? '' : ERR;
     }
   }
-  $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music';
+  $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
   model.addEventListener('change', () => {
-    $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music';
+    $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
     syncModel();
     if (model.value === 'music') settings.style.display = 'block';
     if (infoBox.style.display !== 'none') showInfo();
@@ -2568,7 +2574,7 @@ const RICA_B64 = {
   });
 
   gen.addEventListener('click', async () => {
-    if (model.value === 'device' || songKey()) return;
+    if (model.value === 'device' || model.value === 'quick' || songKey()) return;
     if (failed) return;
     const ver = parseFloat(model.value);
     const punctOn = $('punct').checked;
@@ -2648,6 +2654,147 @@ const RICA_B64 = {
       if (mode === 'fast') samples = stretch(samples, 1.5);
       if (mode === 'vfast') samples = stretch(samples, 2);
     }
+
+    const blob = encodeWav(samples, sr);
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(blob);
+    player.src = lastUrl;
+    dl.href = lastUrl;
+
+    msg.textContent = '';
+    result.style.display = 'block';
+    gen.disabled = false;
+    player.play().catch(() => {});
+  });
+
+
+  const QUICK_TAG = 'rica_quick';
+  const QUICK_VOWELS = [...'ㅏㅓㅗㅜㅡㅣㅐㅔ'];
+  const QUICK_NOISE = new Set(['ㅅ', 'ㅎ']);
+  const QUICK_KEYS = [...QUICK_VOWELS, ...'ㅎㅇㅅㅁㄴ', CODA_L];
+  const QUICK_SEC = {vowel: 0.07, tone: 0.04, noise: 0.05};
+  const quickBuf = {};
+  let quickPromise = null;
+
+  async function loadQuickPiece(k){
+    const ab = await decodeSource(encodeURIComponent(k + QUICK_TAG) + '.wav');
+    const mono = new Float32Array(ab.length);
+    for (let c = 0; c < ab.numberOfChannels; c++){
+      const d = ab.getChannelData(c);
+      for (let i = 0; i < d.length; i++) mono[i] += d[i] / ab.numberOfChannels;
+    }
+    return mono;
+  }
+
+  function ensureQuick(){
+    if (!quickPromise){
+      quickPromise = loading.then(() => Promise.all(QUICK_KEYS.map(async k => {
+        quickBuf[k] = await loadQuickPiece(k);
+      }))).then(() => true, () => {
+        quickPromise = null;
+        return false;
+      });
+    }
+    return quickPromise;
+  }
+
+  function quickTile(c, sec, sr, flip){
+    const n = Math.max(c.length, Math.round(sec * sr));
+    const xf = Math.max(2, Math.min(c.length >> 3, Math.round(0.0006 * sr)));
+    const hop = c.length - xf;
+    const out = new Float32Array(n + c.length);
+    let pos = 0, k = 0;
+    while (pos < n){
+      for (let i = 0; i < c.length; i++){
+        let w = 1;
+        if (pos > 0 && i < xf) w = 0.5 - 0.5 * Math.cos(Math.PI * (i + 0.5) / xf);
+        if (i >= c.length - xf) w *= 0.5 + 0.5 * Math.cos(Math.PI * (i - (c.length - xf) + 0.5) / xf);
+        out[pos + i] += c[flip && k % 2 ? c.length - 1 - i : i] * w;
+      }
+      pos += hop;
+      k++;
+    }
+    const res = out.subarray(0, n);
+    const f = Math.min(n >> 2, Math.round(0.002 * sr));
+    for (let i = 0; i < f; i++){
+      const g = 0.5 - 0.5 * Math.cos(Math.PI * i / f);
+      res[i] *= g;
+      res[n - 1 - i] *= g;
+    }
+    return res;
+  }
+
+  function mergeQuick(q, sr, factor, keep){
+    const memo = {};
+    const piece = k => {
+      if (k in memo) return memo[k];
+      let buf;
+      if (quickBuf[k]){
+        const kind = QUICK_VOWELS.includes(k) ? 'vowel' : QUICK_NOISE.has(k) ? 'noise' : 'tone';
+        buf = quickTile(quickBuf[k], QUICK_SEC[kind] * factor, sr, kind === 'noise');
+      } else {
+        buf = raw[k];
+        if (buf && k !== 'BEEP' && keep < 1) buf = cutTail(buf, keep);
+      }
+      memo[k] = buf;
+      return buf;
+    };
+    const parts = [];
+    let total = 0;
+    for (const it of q){
+      if (typeof it === 'number'){
+        const n = Math.round(sr * GAP_MS / 1000 * it * factor);
+        parts.push(n);
+        total += n;
+      } else if (typeof it === 'string'){
+        const buf = piece(it);
+        if (buf){
+          parts.push(buf);
+          total += buf.length;
+        }
+      }
+    }
+    const out = new Float32Array(total);
+    let pos = 0, peak = 0;
+    for (const p of parts){
+      if (typeof p === 'number') pos += p;
+      else {
+        out.set(p, pos);
+        pos += p.length;
+      }
+    }
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 0.98) for (let i = 0; i < out.length; i++) out[i] *= 0.98 / peak;
+    return out;
+  }
+
+  gen.addEventListener('click', async () => {
+    if (model.value !== 'quick' || failed) return;
+    const q = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked);
+    if (!q.some(i => typeof i === 'string')) return;
+
+    gen.disabled = true;
+    result.style.display = 'none';
+    player.pause();
+    msg.className = '';
+    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+
+    const fail = () => {
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+    };
+    await loading;
+    if (failed) return;
+    await beepLoading;
+    if (q.includes('BEEP') && !raw.BEEP) return fail();
+    if (!(await ensureQuick())) return fail();
+
+    const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
+    const rate = pct > 50 ? 1 + (pct - 50) * 3 / 50 : 1;
+    const slow = pct < 50 ? 1 + (50 - pct) / 50 * 2 : 1 / rate;
+    const sr = ctx.sampleRate;
+    const samples = mergeQuick(q, sr, slow * 0.5, Math.min(1, 0.5 * slow));
 
     const blob = encodeWav(samples, sr);
     if (lastUrl) URL.revokeObjectURL(lastUrl);
@@ -2795,7 +2942,13 @@ const RICA_B64 = {
 
   function ensureBells(){
     if (!bellPromise){
-      bellPromise = Promise.all(BELL_FILES.map(decodeSource)).then(bufs => bufs.map(ab => {
+      bellPromise = Promise.all(BELL_FILES.map(decodeSource)).then(bufs => bufs.map((ab0, bi) => {
+        let ab = ab0;
+        if (bi === 1){
+          const cut = Math.min(ab0.length - 1, Math.round(0.6 * ab0.sampleRate));
+          ab = ctx.createBuffer(ab0.numberOfChannels, ab0.length - cut, ab0.sampleRate);
+          for (let c = 0; c < ab0.numberOfChannels; c++) ab.copyToChannel(ab0.getChannelData(c).subarray(cut), c);
+        }
         const d = ab.getChannelData(0);
         let peak = 0;
         for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
@@ -2993,6 +3146,16 @@ const RICA_B64 = {
     const head = [0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, 0x01, 0xE0];
     return new Uint8Array(head.concat(...tracks));
   }
+
+  const DEMO_TEXT = '안녕하세요. 저는 리카입니다. 라이스잼잼 스튜디오가 개발한 음성 합성 인공지능입니다.';
+  $('demo').addEventListener('click', () => {
+    if (gen.disabled) return;
+    const box = $('text');
+    const saved = box.value;
+    box.value = DEMO_TEXT;
+    gen.click();
+    box.value = saved;
+  });
 
   $('saveMid').addEventListener('click', () => {
     const key = songKey();
