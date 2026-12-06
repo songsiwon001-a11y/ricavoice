@@ -131,6 +131,7 @@
         <select id="singer">
           <option value="rica" selected>리카</option>
           <option value="geun">김근육</option>
+          <option value="plusq">리카 플러스 일반</option>
         </select>
       </div>
       <div class="switchrow" id="autoRow" style="display:none">
@@ -457,6 +458,7 @@ const RICA_B64 = {
   };
   let geunPromise = null;
   let geunSing = false;
+  let quickSing = false;
 
   function ensureGeun(){
     if (!geunPromise){
@@ -2334,8 +2336,8 @@ const RICA_B64 = {
 
   function vowelPart(nuc, VT, Ls, prevLs, vib, sr, basic){
     const useG = basic && geunSing;
-    const srcOf = k => (useG && rawG[k] ? rawG[k] : raw[k]);
-    const refOf = k => (useG && rawG[k] ? GREF[k] : BASIC_REF[k]);
+    const srcOf = k => (quickSing && quickBuf[k] ? quickBuf[k] : useG && rawG[k] ? rawG[k] : raw[k]);
+    const refOf = k => (quickSing && quickBuf[k] ? QUICK_REF[k] : useG && rawG[k] ? GREF[k] : BASIC_REF[k]);
     const keys = nuc.filter(k => (basic && BASIC_REF[k] ? srcOf(k) : raw8[k]));
     if (!keys.length || VT < 2) return new Float32Array(Math.max(0, VT));
     let w;
@@ -3056,11 +3058,13 @@ const RICA_B64 = {
       gen.disabled = false;
       return;
     }
-    const basic = model.value === 'music' ? $('qual').value === 'basic' : $('voice').value.indexOf(':hq') >= 0;
+    const plusq = $('singer').value === 'plusq';
+    const basic = plusq || (model.value === 'music' ? $('qual').value === 'basic' : $('voice').value.indexOf(':hq') >= 0);
+    quickSing = plusq;
     const songGeun = basic && (model.value === 'music' || parseFloat(model.value) >= 2);
     const autoVoice = songGeun && $('choir').checked && $('autoVoice').checked && CHOIR[key];
     geunSing = songGeun && $('singer').value === 'geun';
-    const ok = (basic ? true : await ensureSpecial()) && (geunSing || autoVoice ? await ensureGeun() : true);
+    const ok = (plusq ? await ensureQuick() : basic ? true : await ensureSpecial()) && (geunSing || autoVoice ? await ensureGeun() : true);
     if (!ok || (base.includes('BEEP') && !raw.BEEP)){
       msg.className = 'err';
       msg.textContent = ERR;
