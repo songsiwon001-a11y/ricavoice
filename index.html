@@ -329,7 +329,7 @@ const RICA_B64 = {
   const model = $('model'), gear = $('gear'), settings = $('settings'), speed = $('speed');
   const infoBtn = $('info'), infoBox = $('modelInfo');
   const DESC = {
-    'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick를 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
+    'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick을 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -459,6 +459,7 @@ const RICA_B64 = {
   let geunPromise = null;
   let geunSing = false;
   let quickSing = false;
+  let inQuick = false;
 
   function ensureGeun(){
     if (!geunPromise){
@@ -1450,7 +1451,7 @@ const RICA_B64 = {
   }
 
   const HUMAN_LEX = [
-    {sig: ['ㅏㄴ', 'ㄴㅣㅓㅇ', 'ㅎㅏ', 'ㅅㅔ', 'ㅣㅗ'], f: [[200], [260], [310], [270], [270]], d: [0.125, 0.125, 0.125, 0.125, 0.5]},
+    {sig: ['ㅏㄴ', 'ㄴㅣㅓㅇ', 'ㅎㅏ', 'ㅅㅔ', 'ㅣㅗ'], f: [[200], [260], [310], [270], [270]], d: [0.125, 0.125, 0.125, 0.125, 0.125]},
     {sig: ['ㅈㅏㅁ', 'ㅅㅣ', 'ㅁㅏㄴ', 'ㅣㅗ'], f: [[150], [160], [150], [150, 310]], d: [0.15, 0.1, 0.15, 0.1]},
     {sig: ['ㅈㅔ', 'ㅈㅔ', 'ㅣ', 'ㅣㅏ'], f: [[240], [480], [460], [450, 220]], d: [0.2, 0.2, 0.2, 1], drop: true}
   ];
@@ -1566,8 +1567,46 @@ const RICA_B64 = {
     return 0;
   }
 
-  function mergeHuman(q, sr, level, keep = 1, cutAll = false, smooth = false, phrases = true){
-    if (phrases) q = markSighs(markLaughs(markHum(q)));
+  function markNida(q, sr, keep){
+    const nida = k => {
+      const V = raw8[k];
+      return V ? {v: k, d: 0.1 * sr / V.length} : k;
+    };
+    const out = [];
+    let i = 0;
+    while (i < q.length){
+      const a = readSyl(q, i);
+      if (a){
+        const b = readSyl(q, a.end);
+        const c = b ? readSyl(q, b.end) : null;
+        if (b && c && b.key === 'ㄴㅣ' && c.key === 'ㄷㅏ'){
+          if (a.key === 'ㅅㅡㅂ') out.push(q[i], 'ㅅ', 'ㅂ');
+          else out.push(...q.slice(i, a.end));
+          out.push(q[a.end], 'ㄴ', nida('ㅣ'));
+          out.push({m: 'free'}, 'ㄷ', nida('ㅏ'));
+          i = c.end;
+          continue;
+        }
+      }
+      out.push(q[i]);
+      i++;
+    }
+    return out;
+  }
+
+  function phraseMarks(q, sr, keep, withNida){
+    q = markSighs(markLaughs(markHum(q)));
+    if (withNida) q = markNida(q, sr, keep);
+    return q;
+  }
+
+  function repeatVowels(q, vRep){
+    if (vRep <= 1) return q;
+    return q.map(it => (typeof it === 'string' && VOWELS.has(it) ? {v: it, d: vRep} : it));
+  }
+
+  function mergeHuman(q, sr, level, keep = 1, cutAll = false, smooth = false, phrases = true, preMarked = false){
+    if (phrases && !preMarked) q = phraseMarks(q, sr, keep, !inQuick);
     const cuts = {};
     const rcuts = {};
     const hcuts = {};
@@ -1665,6 +1704,8 @@ const RICA_B64 = {
       if (typeof it === 'string'){
         if (cur && it !== 'BEEP') cur.keys.push(it);
         if (VOWELS.has(it)) v = {k: it, d: 1};
+      } else if (it && it.c !== undefined){
+        if (cur) cur.keys.push(it.c);
       } else if (it && it.v){
         v = {k: it.v, d: it.d};
       }
@@ -1696,6 +1737,8 @@ const RICA_B64 = {
         events.push({t: 'm', m: it.m});
         cur = null;
         brk = true;
+      } else if (it && typeof it === 'object' && it.c !== undefined){
+        events.push({t: 'r', k: it.c, sy, g: it.g});
       } else {
         events.push({t: 'r', k: it, sy});
       }
@@ -1970,7 +2013,7 @@ const RICA_B64 = {
       } else if (e.t === 'chunk'){
         add(e.buf);
       } else if (e.t === 'r' && raw[e.k]){
-        add(rawE(e));
+        add(e.g !== undefined ? scaleBuf(rawE(e), e.g) : rawE(e));
       }
     }
     const out = new Float32Array(total);
@@ -2338,7 +2381,8 @@ const RICA_B64 = {
     const useG = basic && geunSing;
     const srcOf = k => (quickSing && quickBuf[k] ? quickBuf[k] : useG && rawG[k] ? rawG[k] : raw[k]);
     const refOf = k => (quickSing && quickBuf[k] ? QUICK_REF[k] : useG && rawG[k] ? GREF[k] : BASIC_REF[k]);
-    const keys = nuc.filter(k => (basic && BASIC_REF[k] ? srcOf(k) : raw8[k]));
+    const qsrc = k => (quickSing && quickBuf[k] ? tileTo(quickBuf[k], raw8[k] ? raw8[k].length : 0) : raw8[k]);
+    const keys = nuc.filter(k => (basic && BASIC_REF[k] ? srcOf(k) : qsrc(k)));
     if (!keys.length || VT < 2) return new Float32Array(Math.max(0, VT));
     let w;
     if (keys.length === 1){
@@ -2358,7 +2402,7 @@ const RICA_B64 = {
       const fi = i === 0 ? 0.015 : 0.008, fo = last ? 0.04 : 0.008;
       parts.push(basic && BASIC_REF[k]
         ? loopVoice(srcOf(k), refOf(k), len, used, Ls, prevLs, vib, sr, fi, fo)
-        : sustain(raw8[k], len, used, Ls, prevLs, vib, sr, fi, fo));
+        : sustain(qsrc(k), len, used, Ls, prevLs, vib, sr, fi, fo));
       used += len;
     });
     return join(parts);
@@ -2834,7 +2878,9 @@ const RICA_B64 = {
       return;
     }
     const humanOn = ver >= 2.1 && $('humanLike').checked;
-    let samples = qMode ? renderQuick(base, sr, {plain: false, ver, human: humanOn, ramp: ver >= 2.1, level, smooth: !$('autotune').checked}) : natural ? (ver >= 2.1 ? mergeHuman(q, sr, level, keep, true, !$('autotune').checked, $('humanLike').checked) : mergeNatural(q, sr, level, keep, false)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
+    const preMark = natural && ver >= 2.1 && !qMode && $('humanLike').checked;
+    const qh = preMark ? repeatVowels(phraseMarks(base, sr, keep, true), vRep) : q;
+    let samples = qMode ? renderQuick(base, sr, {plain: false, ver, human: humanOn, ramp: ver >= 2.1, level, smooth: !$('autotune').checked}) : natural ? (ver >= 2.1 ? mergeHuman(qh, sr, level, keep, true, !$('autotune').checked, $('humanLike').checked, preMark) : mergeNatural(q, sr, level, keep, false)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
     if (ver < 1.8){
       if (mode === 'fast') samples = stretch(samples, 1.5);
       if (mode === 'vfast') samples = stretch(samples, 2);
@@ -2918,7 +2964,8 @@ const RICA_B64 = {
       rate = 1 + (pct - 50) * 3 / 50;
     }
     const keep = rate > 1.001 ? 1 / rate : 1;
-    const q = repeatPieces(base, cRep, vRep, !o.plain);
+    const preQ = !o.plain && o.ver >= 2.1 && o.human;
+    const q = preQ ? repeatVowels(phraseMarks(base, sr, keep, true), vRep) : repeatPieces(base, cRep, vRep, !o.plain);
 
     const cache = {};
     const src = k => {
@@ -2964,15 +3011,12 @@ const RICA_B64 = {
         if (src(it)) map[it] = src(it);
         items.push(it);
       } else if (o.ramp && (it === 'ㅅ' || it === 'ㅎ')){
+        if (cur(it)) map[it] = cur(it);
         if (seenV && it === 'ㅅ'){
-          const key = 'ㅅ#coda';
-          if (cur('ㅅ')) map[key] = scaleBuf(cur('ㅅ'), CODA_GAIN);
-          for (let i = 0; i < CODA_REPEAT; i++) items.push(key);
+          for (let i = 0; i < CODA_REPEAT; i++) items.push({c: it, g: CODA_GAIN});
         } else {
           n++;
-          const key = it + '#' + n;
-          if (cur(it)) map[key] = scaleBuf(cur(it), Math.min(1, RAMP_STEP * n));
-          items.push(key);
+          items.push({c: it, g: Math.min(1, RAMP_STEP * n)});
         }
       } else {
         if (src(it)) map[it] = src(it);
@@ -2993,7 +3037,14 @@ const RICA_B64 = {
     });
     try {
       if (o.plain) return merge(items, sr, false, keep, 0, false, true);
-      if (o.ver >= 2.1) return mergeHuman(items, sr, o.level, keep, true, o.smooth, o.human);
+      if (o.ver >= 2.1){
+        inQuick = true;
+        try {
+          return mergeHuman(items, sr, o.level, keep, true, o.smooth, o.human, preQ);
+        } finally {
+          inQuick = false;
+        }
+      }
       return mergeNatural(items, sr, o.level, keep, false);
     } finally {
       Object.keys(prevRaw).forEach(k => { raw[k] = prevRaw[k]; });
@@ -3059,12 +3110,12 @@ const RICA_B64 = {
       return;
     }
     const plusq = $('singer').value === 'plusq';
-    const basic = plusq || (model.value === 'music' ? $('qual').value === 'basic' : $('voice').value.indexOf(':hq') >= 0);
+    const basic = !plusq && (model.value === 'music' ? $('qual').value === 'basic' : $('voice').value.indexOf(':hq') >= 0);
     quickSing = plusq;
     const songGeun = basic && (model.value === 'music' || parseFloat(model.value) >= 2);
     const autoVoice = songGeun && $('choir').checked && $('autoVoice').checked && CHOIR[key];
     geunSing = songGeun && $('singer').value === 'geun';
-    const ok = (plusq ? await ensureQuick() : basic ? true : await ensureSpecial()) && (geunSing || autoVoice ? await ensureGeun() : true);
+    const ok = (basic ? true : await ensureSpecial()) && (plusq ? await ensureQuick() : true) && (geunSing || autoVoice ? await ensureGeun() : true);
     if (!ok || (base.includes('BEEP') && !raw.BEEP)){
       msg.className = 'err';
       msg.textContent = ERR;
