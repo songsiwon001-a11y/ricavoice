@@ -569,6 +569,19 @@ const RICA_B64 = {
     if (quick) ensureQuick();
     if (ver >= 2.1) ensureTense();
     $('text').style.display = organ ? 'none' : '';
+    const songList = organ ? SONG_LIST.concat([['kkutu', '끄투엔딩']]) : SONG_LIST;
+    const songSel = $('song');
+    if (songSel.options.length !== songList.length){
+      const curSong = songSel.value;
+      songSel.innerHTML = '';
+      songList.forEach(w => {
+        const o = document.createElement('option');
+        o.value = w[0];
+        o.textContent = w[1];
+        songSel.appendChild(o);
+      });
+      songSel.value = songList.some(w => w[0] === curSong) ? curSong : songList[0][0];
+    }
     if (organ){
       ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','choirRow','songTools','demoRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','speedRange'].forEach(id => { $(id).style.display = 'none'; });
       $('songRow').style.display = '';
