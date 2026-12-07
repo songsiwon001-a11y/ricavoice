@@ -585,8 +585,9 @@ const RICA_B64 = {
     if (organ){
       ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','songTools','demoRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','speedRange'].forEach(id => { $(id).style.display = 'none'; });
       $('songRow').style.display = '';
-      $('choirRow').style.display = CHOIR[$('song').value] ? '' : 'none';
+      $('choirRow').style.display = '';
     }
+    document.querySelector('#choirRow span').textContent = organ ? '오르간 외 음성' : '리카 합창단';
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
       const dev = model.value === 'device';
@@ -598,7 +599,7 @@ const RICA_B64 = {
   $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
   model.addEventListener('change', () => {
     $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
-    if (model.value === 'organ') $('choir').checked = true;
+    if (model.value === 'organ') $('choir').checked = false;
     syncModel();
     if (model.value === 'music') settings.style.display = 'block';
     if (infoBox.style.display !== 'none') showInfo();
@@ -2847,9 +2848,9 @@ const RICA_B64 = {
   }
   gen.addEventListener('click', () => {
     if (model.value !== 'device') return;
-    const t = $('text').value.trim();
-    if (!t) return;
     const isDemo = demoRun;
+    const t = isDemo ? '이것은 기기의 내장 음성을 사용하는 모델입니다. 리카가 아닙니다.' : $('text').value.trim();
+    if (!t) return;
     if (!isDemo){
       result.style.display = 'none';
       player.pause();
@@ -3221,13 +3222,15 @@ const RICA_B64 = {
   });
 
   const ORGAN_PCTS = [99, 86, 74, 62, 50, 38, 25, 14, 2];
-  function organMix(base, sr, lead, tempo, parts){
-    const tracks = ORGAN_PCTS.map(p => singSong(base, sr, lead, tempo, (p - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN), true, false, null));
-    if (parts && parts.length){
-      const outs = parts.map(nt => singSong(base, sr, nt, tempo, 0, true, false, lead));
-      const g = 1 / Math.sqrt(outs.length);
-      outs.forEach(o => tracks.push(o.map(x => x * g)));
-    }
+  function organMix(base, sr, lead, tempo, parts, vocal){
+    const lines = [lead].concat(parts);
+    const tracks = [];
+    lines.forEach(line => {
+      ORGAN_PCTS.forEach(p => {
+        tracks.push(singSong(base, sr, line, tempo, (p - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN), true, false, lead));
+      });
+    });
+    if (vocal) tracks.push(singSong(base, sr, lead, tempo, 0, true, false, null));
     const n = Math.max(...tracks.map(l => l.length));
     const out = new Float32Array(n);
     tracks.forEach(l => { for (let i = 0; i < l.length; i++) out[i] += l[i]; });
@@ -3240,8 +3243,7 @@ const RICA_B64 = {
   gen.addEventListener('click', async () => {
     if (model.value !== 'organ' || failed) return;
     const isDemo = demoRun;
-    const choirOn = $('choir').checked && CHOIR[$('song').value];
-    const lead = (SONGS[$('song').value] || SONGS.twinkle).filter(n => choirOn || !n.mute);
+    const lead = SONGS[$('song').value] || SONGS.twinkle;
     const N = lead.filter(n => !n.silent).length;
     const base = [];
     for (let i = 0; i < N; i++) base.push({m: 'syl'}, 'ㅡ');
@@ -3265,7 +3267,7 @@ const RICA_B64 = {
     geunSing = false;
     quickSing = false;
     const sr = ctx.sampleRate;
-    const samples = organMix(base, sr, lead, songTempo(), choirOn ? CHOIR[$('song').value] : null);
+    const samples = organMix(base, sr, lead, songTempo(), CHOIR[$('song').value] || [], $('choir').checked);
     msg.textContent = '';
     gen.disabled = false;
     deliver(encodeWav(samples, sr), isDemo);
