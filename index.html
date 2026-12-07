@@ -1567,6 +1567,55 @@ const RICA_B64 = {
     return 0;
   }
 
+  function beepLoop(N, rate, sr){
+    const bp = raw.BEEP;
+    const out = new Float32Array(Math.max(0, N));
+    if (!bp || N <= 0) return out;
+    const C = Math.max(2, bp.length / rate);
+    const f = Math.max(1, Math.min(C / 4, 0.003 * sr));
+    for (let i = 0; i < N; i++){
+      const u = i - Math.floor(i / C) * C;
+      const pos = u * rate;
+      const i1 = Math.floor(pos), fr = pos - i1;
+      const y1 = i1 < bp.length ? bp[i1] : 0;
+      const y2 = i1 + 1 < bp.length ? bp[i1 + 1] : 0;
+      out[i] = (y1 + (y2 - y1) * fr) * Math.min(1, u / f, (C - u) / f);
+    }
+    return out;
+  }
+
+  function beepSpan(N, sr){
+    const bp = raw.BEEP;
+    if (!bp || N <= 0) return undefined;
+    if (N >= bp.length) return beepLoop(N, 1, sr);
+    const out = bp.slice(0, N);
+    const f = Math.max(1, Math.min(N >> 2, Math.round(0.005 * sr)));
+    for (let i = 0; i < f; i++) out[N - 1 - i] *= i / f;
+    return out;
+  }
+
+  function markBeepWords(q, sr, keep){
+    const out = [];
+    let i = 0;
+    while (i < q.length){
+      const a = readSyl(q, i);
+      if (a && /^[ㅃㅂ]ㅣ[ㄱㅂ]?$/.test(a.key)){
+        let end = a.end, n = 1;
+        let c;
+        while ((c = readSyl(q, end)) && c.key === 'ㅣ'){
+          end = c.end;
+          n++;
+        }
+        out.push({c: 'BEEP', beepN: Math.round(n * 0.1 * keep * sr)});
+        i = end;
+        continue;
+      }
+      out.push(q[i]);
+      i++;
+    }
+    return out;
+  }
+
   function cutOnce(V, n){
     if (!V) return undefined;
     const m = Math.min(V.length, Math.max(1, n));
@@ -1601,7 +1650,7 @@ const RICA_B64 = {
   }
 
   function phraseMarks(q, sr, keep, withNida){
-    q = markSighs(markLaughs(markHum(q)));
+    q = markBeepWords(markSighs(markLaughs(markHum(q))), sr, keep);
     if (withNida) q = markNida(q, sr, keep);
     return q;
   }
@@ -1744,7 +1793,7 @@ const RICA_B64 = {
         cur = null;
         brk = true;
       } else if (it && typeof it === 'object' && it.c !== undefined){
-        const buf = it.cut !== undefined ? cutOnce(raw8[it.c], Math.round(it.cut * sr)) : undefined;
+        const buf = it.cut !== undefined ? cutOnce(raw8[it.c], Math.round(it.cut * sr)) : it.beepN !== undefined ? beepSpan(it.beepN, sr) : undefined;
         events.push({t: 'r', k: it.c, sy, g: it.g, buf});
       } else {
         events.push({t: 'r', k: it, sy});
@@ -2422,6 +2471,7 @@ const RICA_B64 = {
       if (bp){
         const rate = 1 / (L * 610);
         const full = Math.floor((bp.length - 1) / rate) + 1;
+        if (full < total) return beepLoop(total, rate, sr);
         const n = Math.min(total, full);
         const g = i => (i >= 0 && i < bp.length ? bp[i] : 0);
         for (let i = 0; i < n; i++){
@@ -2934,7 +2984,7 @@ const RICA_B64 = {
   const QUICK_REF = {'ㅏ': 233.08, 'ㅐ': 170, 'ㅓ': 196.00, 'ㅔ': 164.81, 'ㅗ': 163, 'ㅜ': 240, 'ㅡ': 190, 'ㅣ': 220, [CODA_L]: 246.94, 'ㅇ': 233.08, 'ㅁ': 130.81, 'ㄴ': 164.81};
   const RAMP_STEP = 0.05;
   const CODA_GAIN = 0.05;
-  const CODA_REPEAT = 40;
+  const CODA_REPEAT = 1;
 
   function scaleBuf(b, g){
     const out = new Float32Array(b.length);
