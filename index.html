@@ -1567,11 +1567,17 @@ const RICA_B64 = {
     return 0;
   }
 
+  function cutOnce(V, n){
+    if (!V) return undefined;
+    const m = Math.min(V.length, Math.max(1, n));
+    const out = V.slice(0, m);
+    const f = Math.min(m >> 2, Math.round(0.005 * 48000));
+    for (let i = 0; i < f; i++) out[m - 1 - i] *= i / f;
+    return out;
+  }
+
   function markNida(q, sr, keep){
-    const nida = k => {
-      const V = raw8[k];
-      return V ? {v: k, d: 0.1 * sr / V.length} : k;
-    };
+    const nida = k => ({c: k, cut: 0.1 * keep});
     const out = [];
     let i = 0;
     while (i < q.length){
@@ -1738,7 +1744,8 @@ const RICA_B64 = {
         cur = null;
         brk = true;
       } else if (it && typeof it === 'object' && it.c !== undefined){
-        events.push({t: 'r', k: it.c, sy, g: it.g});
+        const buf = it.cut !== undefined ? cutOnce(raw8[it.c], Math.round(it.cut * sr)) : undefined;
+        events.push({t: 'r', k: it.c, sy, g: it.g, buf});
       } else {
         events.push({t: 'r', k: it, sy});
       }
@@ -1939,8 +1946,8 @@ const RICA_B64 = {
         T += e.audio.length;
       } else if (e.t === 'chunk'){
         T += e.buf.length;
-      } else if (e.t === 'r' && raw[e.k]){
-        T += rawE(e).length;
+      } else if (e.t === 'r' && (e.buf || raw[e.k])){
+        T += (e.buf || rawE(e)).length;
       }
     }
     const cnt = xs.length;
@@ -2012,8 +2019,8 @@ const RICA_B64 = {
         add(e.audio);
       } else if (e.t === 'chunk'){
         add(e.buf);
-      } else if (e.t === 'r' && raw[e.k]){
-        add(e.g !== undefined ? scaleBuf(rawE(e), e.g) : rawE(e));
+      } else if (e.t === 'r' && (e.buf || raw[e.k])){
+        add(e.buf || (e.g !== undefined ? scaleBuf(rawE(e), e.g) : rawE(e)));
       }
     }
     const out = new Float32Array(total);
