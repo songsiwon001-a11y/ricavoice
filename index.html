@@ -64,6 +64,7 @@
       <label for="model">모델</label>
       <select id="model">
         <option value="quick">rica quick</option>
+        <option value="organ">rica organ</option>
         <option value="2.1" selected>rica2.1</option>
         <option value="2.0">rica2.0</option>
         <option value="1.9">rica1.9</option>
@@ -83,7 +84,7 @@
     </div>
     <div id="modelInfo" class="infobox" style="display:none"></div>
     <div id="settings" class="settings" style="display:none">
-      <div class="switchrow">
+      <div class="switchrow" id="punctRow">
         <span>구두점 발음</span>
         <label class="switch"><input type="checkbox" id="punct"><span class="slider"></span></label>
       </div>
@@ -330,6 +331,7 @@ const RICA_B64 = {
   const infoBtn = $('info'), infoBox = $('modelInfo');
   const DESC = {
     'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick을 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
+    'organ': 'rica 중 유일하게 말을 안하고 오르간 소리를 내는 모델입니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -503,6 +505,7 @@ const RICA_B64 = {
   })();
 
   function songKey(){
+    if (model.value === 'organ') return null;
     if (model.value === 'music') return $('song').value;
     if (parseFloat(model.value) >= 1.9 && (parseFloat(model.value) >= 2 ? SONG_VOICES_20 : SONG_VOICES).some(v => v[0] === $('voice').value)) return $('voice').value.replace(/:hq$/, '');
     return null;
@@ -518,7 +521,8 @@ const RICA_B64 = {
     const ver = parseFloat(model.value);
     const music = model.value === 'music';
     const quick = model.value === 'quick';
-    const hasSettings = music || quick || ver >= 1.3;
+    const organ = model.value === 'organ';
+    const hasSettings = music || quick || organ || ver >= 1.3;
     const v18 = ver >= 1.8;
     gear.style.display = hasSettings ? '' : 'none';
     $('profRow').style.display = ver >= 1.4 || music || quick ? '' : 'none';
@@ -564,6 +568,11 @@ const RICA_B64 = {
     if (ver >= 2 && vt === 'geun') ensureGeun();
     if (quick) ensureQuick();
     if (ver >= 2.1) ensureTense();
+    $('text').style.display = organ ? 'none' : '';
+    if (organ){
+      ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','choirRow','songTools','demoRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','speedRange'].forEach(id => { $(id).style.display = 'none'; });
+      $('songRow').style.display = '';
+    }
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
       const dev = model.value === 'device';
@@ -1413,8 +1422,6 @@ const RICA_B64 = {
   function gagSound(sr, rnd){
     const srcs = ['ㅓ', 'ㅡ', 'ㅏ'].map(k => raw8[k]).filter(Boolean);
     if (!srcs.length) return new Float32Array(0);
-    const on = raw['ㄲ'] || raw['ㄱ'];
-    const co = raw['ㄱ'];
     const len = Math.round(sr * (1.1 + 0.5 * rnd()));
     const body = new Float32Array(len);
     let t = 0;
@@ -1446,8 +1453,7 @@ const RICA_B64 = {
       const g = Math.min(6, rv / ro);
       for (let i = 0; i < len; i++) body[i] *= g;
     }
-    const tail = co ? co.subarray(0, Math.min(co.length, Math.round(0.08 * sr))) : new Float32Array(0);
-    return join([on || new Float32Array(0), body, tail]);
+    return body;
   }
 
   const HUMAN_LEX = [
@@ -2849,7 +2855,7 @@ const RICA_B64 = {
   });
 
   gen.addEventListener('click', async () => {
-    if (model.value === 'device' || model.value === 'quick' || songKey()) return;
+    if (model.value === 'device' || model.value === 'quick' || model.value === 'organ' || songKey()) return;
     if (failed) return;
     const isDemo = demoRun;
     const ver = parseFloat(model.value);
@@ -3196,6 +3202,51 @@ const RICA_B64 = {
     msg.textContent = '';
     gen.disabled = false;
     deliver(blob, isDemo);
+  });
+
+  const ORGAN_PCTS = [99, 86, 74, 62, 50, 38, 25, 14, 2];
+  function organMix(base, sr, lead, tempo){
+    const layers = ORGAN_PCTS.map(p => singSong(base, sr, lead, tempo, (p - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN), true, false, null));
+    const n = Math.max(...layers.map(l => l.length));
+    const out = new Float32Array(n);
+    layers.forEach(l => { for (let i = 0; i < l.length; i++) out[i] += l[i]; });
+    let pk = 0;
+    for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+    if (pk > 0) for (let i = 0; i < n; i++) out[i] *= 0.98 / pk;
+    return out;
+  }
+
+  gen.addEventListener('click', async () => {
+    if (model.value !== 'organ' || failed) return;
+    const isDemo = demoRun;
+    const lead = SONGS[$('song').value] || SONGS.twinkle;
+    const N = lead.filter(n => !n.silent).length;
+    const base = [];
+    for (let i = 0; i < N; i++) base.push({m: 'syl'}, 'ㅡ');
+
+    gen.disabled = true;
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
+    msg.className = '';
+    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+
+    await loading;
+    await beepLoading;
+    if (failed){
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+      return;
+    }
+    geunSing = false;
+    quickSing = false;
+    const sr = ctx.sampleRate;
+    const samples = organMix(base, sr, lead, songTempo());
+    msg.textContent = '';
+    gen.disabled = false;
+    deliver(encodeWav(samples, sr), isDemo);
   });
 
   const SONG_TITLES = {
