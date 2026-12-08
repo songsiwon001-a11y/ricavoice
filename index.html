@@ -890,7 +890,12 @@ const RICA_B64 = {
     return [...text.matchAll(PROFANITY)].map(m => ({index: m.index, length: m[0].length}));
   }
 
-  function buildQueue(text, ver, punctOn, bleep, gather){
+  function buildQueue(text, ver, punctOn, bleep, gather, bells = false){
+    const q = buildQueueBase(text, ver, punctOn, bleep, gather);
+    return bells ? markBells(q) : q;
+  }
+
+  function buildQueueBase(text, ver, punctOn, bleep, gather){
     tenseOn = ver >= 2.1;
     if (!bleep) return buildSegment(text, ver, punctOn, gather);
     const q = [];
@@ -903,6 +908,16 @@ const RICA_B64 = {
     }
     q.push(...buildSegment(text.slice(last), ver, punctOn, gather));
     return q;
+  }
+
+  const JOIN_GAP = 1.001;
+  const PARTICLE_END = ['에서', '으로'];
+  const PARTICLE_1 = ['에', '는', '은', '를', '을', '가', '이', '로', '와', '과', '도', '만', '의'];
+  function spaceJoinsWord(parts, n){
+    const prev = n > 0 ? parts[n - 1] : '';
+    if (!prev || prev.charCodeAt(0) < 0xAC00 || prev.charCodeAt(0) > 0xD7A3) return false;
+    const two = (parts[n - 2] || '') + prev;
+    return PARTICLE_1.includes(prev) || PARTICLE_END.includes(two);
   }
 
   function buildSegment(text, ver, punctOn, gather){
@@ -935,7 +950,7 @@ const RICA_B64 = {
       } else if (p === '\n'){
         q.push(2);
       } else if (/\s/.test(p)){
-        q.push(1);
+        q.push(spaceJoinsWord(parts, n) ? JOIN_GAP : 1);
       } else if (ver >= 1.3){
         if (mk && p === '…') q.push({m: '.'}, {m: '.'}, {m: '.'});
         const mark = PUNCT_ALIAS[p] || p;
@@ -1010,7 +1025,7 @@ const RICA_B64 = {
       if (k in memo) return memo[k];
       const gv = geun && VOWELS.has(k);
       let buf = gv ? rawG[k] : whisper && VOWELS.has(k) ? raw8[k] : raw[k];
-      if (buf && (VOWELS.has(k) || (cutAll && k !== 'BEEP')) && keep < 1) buf = cutTail(buf, keep);
+      if (buf && (VOWELS.has(k) || (cutAll && k !== 'BEEP' && !k.startsWith('BELL_'))) && keep < 1) buf = cutTail(buf, keep);
       const ref = gv ? GREF[k] : BASIC_REF[k];
       if (buf && !whisper && semis && ref){
         const f = Math.min(1 / L_MIN, Math.max(1 / L_MAX, ref * Math.pow(2, semis / 12)));
@@ -1326,7 +1341,7 @@ const RICA_B64 = {
   function mergeNatural(q, sr, level, keep = 1, cutAll = false){
     const cuts = {};
     const rcuts = {};
-    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
+    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && !k.startsWith('BELL_') && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
     const vowelOf = k => (keep < 1 && raw8[k] ? (cuts[k] || (cuts[k] = cutTail(raw8[k], keep))) : raw8[k]);
     let seed = 20261107;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -1622,10 +1637,10 @@ const RICA_B64 = {
     let i = 0;
     while (i < q.length){
       const a = readSyl(q, i);
-      if (a && /^[ㅃㅂ]ㅣ[ㄱㅂ]?$/.test(a.key)){
+      if (a && /^ㅃㅣ[ㄱㅂ]?$/.test(a.key)){
         let end = a.end, n = 1;
         let c;
-        while ((c = readSyl(q, end)) && c.key === 'ㅣ'){
+        while ((c = readSyl(q, end)) && (c.key === 'ㅣ' || /^[ㅃㅂ]ㅣ[ㄱㅂ]?$/.test(c.key))){
           end = c.end;
           n++;
         }
@@ -1637,6 +1652,51 @@ const RICA_B64 = {
       i++;
     }
     return out;
+  }
+
+  function markBells(q){
+    const out = [];
+    const seq = (keys, at) => {
+      let p = at;
+      for (const k of keys){
+        const s = readSyl(q, p);
+        if (!s || s.key !== k) return null;
+        p = s.end;
+      }
+      return p;
+    };
+    let i = 0;
+    while (i < q.length){
+      const e3 = seq(['ㄷㅣㅇ', 'ㄷㅗㅇ', 'ㄷㅐㅇ'], i);
+      if (e3){ out.push('BELL_OK'); i = e3; continue; }
+      const e1 = seq(['ㄸㅐㅇ'], i);
+      if (e1){ out.push('BELL_NO'); i = e1; continue; }
+      out.push(q[i]);
+      i++;
+    }
+    return out;
+  }
+
+  let bellWordsReady = false;
+  async function prepareBells(){
+    if (bellWordsReady) return true;
+    const bells = await ensureBells();
+    if (!bells || !bells[0]) return false;
+    const b = bells[0];
+    const sr = b.ab.sampleRate;
+    const src = b.ab.getChannelData(0);
+    const make = seq => {
+      const pieces = seq.map(([hz, dur]) => cutOnce(pitchShift(src, hz / BELL_HZ[0]), Math.round(dur * sr)));
+      const total = pieces.reduce((a, x) => a + x.length, 0);
+      const out = new Float32Array(total);
+      let pos = 0;
+      pieces.forEach(x => { for (let i = 0; i < x.length; i++) out[pos + i] = x[i] / b.peak; pos += x.length; });
+      return out;
+    };
+    raw.BELL_OK = make([[523.25, 0.25], [659.25, 0.25], [783.99, 0.25]]);
+    raw.BELL_NO = make([[880, 0.25]]);
+    bellWordsReady = true;
+    return true;
   }
 
   function cutOnce(V, n){
@@ -1684,11 +1744,12 @@ const RICA_B64 = {
   }
 
   function mergeHuman(q, sr, level, keep = 1, cutAll = false, smooth = false, phrases = true, preMarked = false){
+    if (phrases) q = q.map(it => typeof it === 'number' && it > 0.9 && it < 1.1 ? (it > 1.0005 ? 0 : 80 / GAP_MS) : it);
     if (phrases && !preMarked) q = phraseMarks(q, sr, keep, !inQuick);
     const cuts = {};
     const rcuts = {};
     const hcuts = {};
-    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
+    const rawOf = k => (cutAll && keep < 1 && k !== 'BEEP' && !k.startsWith('BELL_') && raw[k] ? (rcuts[k] || (rcuts[k] = cutTail(raw[k], keep))) : raw[k]);
     const vowelOf = k => (keep < 1 && raw8[k] ? (cuts[k] || (cuts[k] = cutTail(raw8[k], keep))) : raw8[k]);
     let seed = 20261107;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -2883,7 +2944,7 @@ const RICA_B64 = {
     const gather = ver >= 1.6 && $('gather').checked;
     const voice = ver >= 1.8 ? $('voice').value : 'normal';
     const natural = voice === 'natural';
-    const base = buildQueue($('text').value, ver, punctOn, bleep, gather);
+    const base = buildQueue($('text').value, ver, punctOn, bleep, gather, true);
     let cRep = 1, vRep = 1, rate = 1;
     if (ver >= 1.8){
       const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
@@ -2909,6 +2970,7 @@ const RICA_B64 = {
     await loading;
     if (failed) return;
     await beepLoading;
+    await prepareBells();
     if (q.includes('BEEP') && !raw.BEEP){
       msg.className = 'err';
       msg.textContent = ERR;
@@ -3135,7 +3197,7 @@ const RICA_B64 = {
   gen.addEventListener('click', async () => {
     if (model.value !== 'quick' || failed) return;
     const isDemo = demoRun;
-    const base = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked);
+    const base = buildQueue($('text').value, 2.0, $('punct').checked, $('prof').checked, $('gather').checked, true);
     if (!base.some(i => typeof i === 'string')) return;
 
     gen.disabled = true;
@@ -3154,6 +3216,7 @@ const RICA_B64 = {
     await loading;
     if (failed) return fail();
     await beepLoading;
+    await prepareBells();
     if (base.includes('BEEP') && !raw.BEEP) return fail();
     if (!(await ensureQuick())) return fail();
 
@@ -3183,6 +3246,7 @@ const RICA_B64 = {
     await loading;
     if (failed) return;
     await beepLoading;
+    await prepareBells();
     if (songVer >= 2.1 && !(await ensureTense())){
       msg.className = 'err';
       msg.textContent = ERR;
@@ -3258,6 +3322,7 @@ const RICA_B64 = {
 
     await loading;
     await beepLoading;
+    await prepareBells();
     if (failed){
       msg.className = 'err';
       msg.textContent = ERR;
