@@ -53,6 +53,12 @@
   button#demo{width:100%;margin-top:10px;padding:11px 22px;font-size:15px}
   #songTools{display:none;gap:10px;margin-top:10px}
   #songTools button{flex:1;padding:12px 10px;font-size:15px}
+  #makeMusic{display:none;width:100%;margin-bottom:12px}
+  #maker{display:none;margin-bottom:12px}
+  #maker input[type=text]{width:100%;background:#15131c;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:15px;font-family:inherit;margin-bottom:10px}
+  #maker textarea{min-height:90px;font-size:15px;margin-bottom:10px}
+  #maker input[type=file]{width:100%;color:var(--sub);margin-bottom:10px}
+  #maker button{width:100%}
 </style>
 </head>
 <body>
@@ -65,6 +71,7 @@
       <select id="model">
         <option value="quick">rica quick</option>
         <option value="organ">rica organ</option>
+        <option value="bell">rica bell</option>
         <option value="2.1" selected>rica2.1</option>
         <option value="2.0">rica2.0</option>
         <option value="1.9">rica1.9</option>
@@ -173,6 +180,16 @@
         <p class="grp">음성 속도 <span id="speedVal">50%</span></p>
         <input type="range" id="speedPct" min="0" max="100" step="1" value="50">
       </div>
+    </div>
+    <button id="makeMusic" class="btn sec" type="button">나만의 음악 만들기</button>
+    <div id="maker" class="settings">
+      <p class="grp">노트로 만들기</p>
+      <input type="text" id="makerName" placeholder="노래 이름">
+      <textarea id="makerNotes" placeholder="예: c4 0.5 d4 0.5 e4 1"></textarea>
+      <button id="makerNoteBtn" class="btn" type="button">음악 만들기</button>
+      <p class="grp" style="margin-top:14px">MIDI 또는 음원 파일 올리기</p>
+      <input type="file" id="makerFile" accept=".mid,.midi,audio/*">
+      <button id="makerClose" class="btn sec" type="button">닫기</button>
     </div>
     <textarea id="text" placeholder="텍스트를 입력하세요"></textarea>
     <button id="gen">생성</button>
@@ -322,6 +339,8 @@ const RICA_B64 = {
   const SONG_VOICES = withHq(SONG_LIST);
   const SONG_VOICES_20 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩']]));
   const CHOIR_SONGS = ['twinkle', 'daisy', 'kkutu'];
+  const USER_SONGS = [];
+  const userSongList = () => USER_SONGS.map(u => [u.key, u.title]);
   const pitchVals = {natural: '30', song: '50', normal: '50', quick: '30'};
   const ERR = '현재 음성 합성 모델에 오류가 발생했습니다.';
 
@@ -332,6 +351,7 @@ const RICA_B64 = {
   const DESC = {
     'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick을 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
     'organ': 'rica 중 유일하게 말을 안하고 오르간 소리를 내는 모델입니다.',
+    'bell': '다양한 벨소리를 낼 수 있습니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -506,8 +526,8 @@ const RICA_B64 = {
 
   function songKey(){
     if (model.value === 'organ') return null;
-    if (model.value === 'music') return $('song').value;
-    if (parseFloat(model.value) >= 1.9 && (parseFloat(model.value) >= 2 ? SONG_VOICES_20 : SONG_VOICES).some(v => v[0] === $('voice').value)) return $('voice').value.replace(/:hq$/, '');
+    if (model.value === 'music' || model.value === 'bell') return $('song').value;
+    if (parseFloat(model.value) >= 1.9 && ((parseFloat(model.value) >= 2 ? SONG_VOICES_20 : SONG_VOICES).some(v => v[0] === $('voice').value) || USER_SONGS.some(u => u.key === $('voice').value))) return $('voice').value.replace(/:hq$/, '');
     return null;
   }
 
@@ -522,14 +542,16 @@ const RICA_B64 = {
     const music = model.value === 'music';
     const quick = model.value === 'quick';
     const organ = model.value === 'organ';
-    const hasSettings = music || quick || organ || ver >= 1.3;
+    const bell = model.value === 'bell';
+    const hasSettings = music || quick || organ || bell || ver >= 1.3;
     const v18 = ver >= 1.8;
     gear.style.display = hasSettings ? '' : 'none';
     $('profRow').style.display = ver >= 1.4 || music || quick ? '' : 'none';
     $('numRow').style.display = ver >= 1.6 || music || quick ? '' : 'none';
     const voiceEl = $('voice');
-    const want = ver >= 2 ? VOICES.concat(GEUN, SONG_VOICES_20) : ver >= 1.9 ? VOICES.concat(SONG_VOICES) : VOICES;
-    if (voiceEl.options.length !== want.length){
+    const want0 = ver >= 2 ? VOICES.concat(GEUN, SONG_VOICES_20) : ver >= 1.9 ? VOICES.concat(SONG_VOICES) : VOICES;
+    const want = ver >= 1.9 ? want0.concat(userSongList()) : want0;
+    if (voiceEl.options.length !== want.length || want.some((w, i) => voiceEl.options[i].value !== w[0])){
       const cur = voiceEl.value;
       voiceEl.innerHTML = '';
       want.forEach(w => {
@@ -568,10 +590,13 @@ const RICA_B64 = {
     if (ver >= 2 && vt === 'geun') ensureGeun();
     if (quick) ensureQuick();
     if (ver >= 2.1) ensureTense();
-    $('text').style.display = organ ? 'none' : '';
-    const songList = organ ? SONG_LIST.concat([['kkutu', '끄투엔딩']]) : SONG_LIST;
+    $('text').style.display = organ || bell ? 'none' : '';
+    const canMake = (ver >= 1.9 && !!sk) || music || organ || bell;
+    $('makeMusic').style.display = canMake ? '' : 'none';
+    if (!canMake) $('maker').style.display = 'none';
+    const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리']]) : SONG_LIST).concat(userSongList());
     const songSel = $('song');
-    if (songSel.options.length !== songList.length){
+    if (songSel.options.length !== songList.length || songList.some((w, i) => songSel.options[i].value !== w[0])){
       const curSong = songSel.value;
       songSel.innerHTML = '';
       songList.forEach(w => {
@@ -583,10 +608,18 @@ const RICA_B64 = {
       songSel.value = songList.some(w => w[0] === curSong) ? curSong : songList[0][0];
     }
     if (organ){
-      ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','songTools','demoRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','speedRange'].forEach(id => { $(id).style.display = 'none'; });
+      ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','demoRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','speedRange'].forEach(id => { $(id).style.display = 'none'; });
       $('songRow').style.display = '';
       $('choirRow').style.display = '';
     }
+    if (bell){
+      ['punctRow','profRow','numRow','voiceRow','pqRow','qualRow','singerRow','choirRow','autoVoiceRow','autoRow','humanRow','wordRow','pitchRow','speedSel','demoRow'].forEach(id => { $(id).style.display = 'none'; });
+      $('songRow').style.display = '';
+      $('speedRange').style.display = '';
+      $('songTools').style.display = 'none';
+      $('choir').checked = true;
+    }
+    if (organ || bell) $('songTools').style.display = sk && sk.startsWith('user') ? 'flex' : 'none';
     document.querySelector('#choirRow span').textContent = organ ? '오르간 외 음성' : '리카 합창단';
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
@@ -2194,7 +2227,7 @@ const RICA_B64 = {
 
   const SONGS = {
     twinkle: parseSong('c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1'),
-    airplane: parseSong('e4 0.5 d4 0.5 c4 0.5 d4 0.5 e4 0.5 e4 0.5 e4 1 d4 0.5 d4 0.5 d4 1 e4 0.5 g4 0.5 g4 1 e4 0.5 d4 0.5 c4 0.5 d4 0.5 e4 0.5 e4 0.5 e4 1 d4 0.5 d4 0.5 e4 0.5 d4 0.5 c4 2'),
+    airplane: parseSong('e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 1 d4 0.3 d4 0.3 d4 1 e4 0.3 g4 0.3 g4 1 e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 1 d4 0.3 d4 0.3 e4 0.3 d4 0.3 c4 2'),
     kkutu: parseSong('f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s a#4 0.15s a4 0.15s g4 0.9s f4 0.3s d#4 0.6s 0.3s silent d#4 0.3s d4 0.3s d#4 0.3s d4 0.3s c4 0.3s a#3 0.6s f4 0.6s c4 0.6s a4 0.3s g4 0.3s f4 0.3s g4 0.3s f4 0.3s d#4 0.3s d4 0.3s c#4 0.3s d4 0.3s d#4 0.3s d4 0.6s a#3 0.3s a#3 0.3s f#4 0.9s f4 0.3s d#4 0.6s a#4 0.3s c5 0.3s d5 0.3s c#5 0.3s d5 0.3s d#5 0.3s d5 0.6s a#4 0.3s b4 0.3s c5 0.6s g4 0.3s d5 0.3s c5 0.3s a#4 0.3s a4 0.3s g5 0.3s f5 2.1s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s').concat(parseSong('a#4 0.15s a4 0.15s g4 0.2s d#4 0.2s g4 0.2s a4 0.2s a#4 0.4s g4 0.4s f4 0.2s e4 0.2s f4 0.2s g4 0.2s f4 0.4s d4 0.4s c4 0.2s g3 0.2s f4 0.2s g4 0.2s f4 0.4s c4 0.4s a#3 0.4s f2 0.4s a#2 0.4s').map(n => ({f: n.f, d: n.d, mute: true}))),
     chiikawa: parseSong('d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 0.8s d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 1.6s a4 0.2s a4 0.2s a4 0.4s f4 0.4s g4 0.2s g4 0.2s a4 0.4s a#4 0.4s c5 0.4s c5 0.4s d#5 0.4s d5 1.2s a#4 0.1s a#4 0.1s a#4 0.1s a#4 0.1s c5 0.2s c5 0.1s d5 0.8s 1s silent f4 0.8s f4 0.8s e4 0.8s f4 1.6s'),
     daisy: parseSong('g4 0.9s e4 0.9s c4 0.9s g3 0.9s a3 0.3s b3 0.3s c4 0.3s a3 0.6s c4 0.3 g3 1.8s d4 0.9s g4 0.9s e4 0.9s c4 0.9s a3 0.3s b3 0.3s c4 0.3s d4 0.6s e4 0.3s d4 1.5s e4 0.3s f4 0.3s e4 0.3s d4 0.3s g4 0.6s e4 0.3s d4 0.3s c4 1.2s d4 0.3s e4 0.6s c4 0.3s a3 0.6s c4 0.3s a3 0.3s g3 1.2s g3 0.3s c4 0.6s e4 0.3s d4 0.6s g3 0.3 c4 0.6s e4 0.3s d4 0.3s e4 0.3s f4 0.3s g4 0.3s e4 0.3s c4 0.3s d4 0.6s g3 0.3s c4 1.8s')
@@ -2288,6 +2321,17 @@ const RICA_B64 = {
     return {sync: true, notes: [].concat(...ps.map(p => p.notes))};
   }
 
+  SONGS.bellsound = parseSong('a5 0.5s f5 0.5s');
+  const bellAirParts = lead => {
+    const ns = lead.filter(n => !n.silent);
+    const pitch = name => parseSong(name + ' 1s')[0].f;
+    const part = names => ({sync: true, notes: ns.map((n, i) => ({at: i, f: pitch(names[i]), d: n.d}))});
+    return [
+      part('c4 b3 a3 b3 c4 c4 c4 b3 b3 b3 c4 e4 e4 c4 b3 a3 b3 c4 c4 c4 b3 g3 a3 b3 c4'.split(' ')),
+      part('g3 f3 e3 f3 g3 g3 g3 f3 f3 f3 g3 c4 c4 g3 f3 e3 f3 g3 g3 g3 f3 f3 g3 f3 e3'.split(' ')),
+      {sync: true, notes: ns.map((n, i) => ({at: i, f: n.f / 2, d: n.d}))}
+    ];
+  };
   const CHOIR = {
     kkutu: [
       mergeSync(
@@ -3229,7 +3273,7 @@ const RICA_B64 = {
 
   gen.addEventListener('click', async () => {
     const key = songKey();
-    if (!key || failed) return;
+    if (!key || failed || model.value === 'bell') return;
     const isDemo = demoRun;
     const songVer = parseFloat(model.value) >= 2.1 ? 2.1 : 1.9;
     const base = buildQueue($('text').value, songVer, $('punct').checked, $('prof').checked, $('gather').checked);
@@ -3285,6 +3329,285 @@ const RICA_B64 = {
     deliver(blob, isDemo);
   });
 
+  async function renderBells(voices){
+    await loading;
+    const bells = await ensureBells();
+    if (!bells || !bells[0] || !ctx) return null;
+    const sr = ctx.sampleRate;
+    const bell = bells[0];
+    let end = 0;
+    voices.forEach(v => v.forEach(n => { end = Math.max(end, n.t + Math.max(0.05, n.d)); }));
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const off = new OAC(1, Math.ceil((end + 0.3) * sr), sr);
+    const level = 0.6 / Math.sqrt(voices.length) / bell.peak;
+    voices.forEach(v => v.forEach(n => {
+      const src = off.createBufferSource();
+      src.buffer = bell.ab;
+      src.playbackRate.value = n.f / BELL_HZ[0];
+      const gain = off.createGain();
+      const z = n.t + Math.max(0.05, n.d);
+      gain.gain.setValueAtTime(level, n.t);
+      gain.gain.setValueAtTime(level, Math.max(n.t, z - 0.04));
+      gain.gain.linearRampToValueAtTime(0, z);
+      src.connect(gain);
+      gain.connect(off.destination);
+      src.start(n.t);
+      src.stop(z + 0.01);
+    }));
+    const rendered = await off.startRendering();
+    return new Float32Array(rendered.getChannelData(0));
+  }
+
+  gen.addEventListener('click', async () => {
+    if (model.value !== 'bell' || failed) return;
+    const isDemo = demoRun;
+    const voices = songVoices();
+    if (!voices.some(v => v.length)) return;
+
+    gen.disabled = true;
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
+    msg.className = '';
+    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+
+    const samples = await renderBells(voices);
+    if (!samples){
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+      return;
+    }
+    msg.textContent = '';
+    gen.disabled = false;
+    deliver(encodeWav(samples, ctx.sampleRate), isDemo);
+  });
+
+  function parseMidi(buf){
+    const b = new Uint8Array(buf);
+    const u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+    const u16 = o => (b[o] << 8) | b[o + 1];
+    if (u32(0) !== 0x4D546864) return null;
+    const ppq = u16(12) || 480;
+    let p = 8 + u32(4);
+    const evs = [];
+    while (p + 8 <= b.length && b[p] === 0x4D && b[p + 1] === 0x54 && b[p + 2] === 0x72 && b[p + 3] === 0x6B){
+      const len = u32(p + 4);
+      let q = p + 8;
+      const end = Math.min(b.length, q + len);
+      const vlq = () => {
+        let v = 0, c;
+        do { c = b[q++]; v = (v << 7) | (c & 127); } while ((c & 128) && q < end);
+        return v;
+      };
+      let tick = 0, st = 0;
+      while (q < end){
+        tick += vlq();
+        let s = b[q];
+        if (s & 0x80) q++; else s = st;
+        if (s === 0xFF){
+          const type = b[q++];
+          const l = vlq();
+          if (type === 0x51) evs.push({tick, tempo: (b[q] << 16) | (b[q + 1] << 8) | b[q + 2]});
+          q += l;
+        } else if (s === 0xF0 || s === 0xF7){
+          q += vlq();
+        } else {
+          st = s;
+          const hi = s & 0xF0;
+          const n = hi === 0xC0 || hi === 0xD0 ? 1 : 2;
+          const d1 = b[q], d2 = n === 2 ? b[q + 1] : 0;
+          q += n;
+          if ((s & 0x0F) === 9) continue;
+          if (hi === 0x90 && d2 > 0) evs.push({tick, on: true, key: d1});
+          else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) evs.push({tick, on: false, key: d1});
+        }
+      }
+      p = end;
+    }
+    evs.sort((a, b2) => a.tick - b2.tick);
+    let tempo = 500000, sec = 0, last = 0;
+    const notes = [], open = new Map();
+    evs.forEach(e => {
+      sec += (e.tick - last) * tempo / ppq / 1e6;
+      last = e.tick;
+      if (e.tempo !== undefined) tempo = e.tempo;
+      else if (e.on) open.set(e.key, sec);
+      else if (open.has(e.key)){
+        notes.push({s: open.get(e.key), e: sec, m: e.key});
+        open.delete(e.key);
+      }
+    });
+    if (!notes.length) return null;
+    const cuts = [...new Set(notes.flatMap(n => [n.s, n.e]))].sort((a, b2) => a - b2);
+    const lead = [];
+    for (let i = 0; i + 1 < cuts.length; i++){
+      const a = cuts[i], z = cuts[i + 1];
+      let best = null;
+      notes.forEach(n => { if (n.s <= a + 1e-9 && n.e >= z - 1e-9 && (best === null || n.m > best)) best = n.m; });
+      const d = z - a;
+      const prev = lead[lead.length - 1];
+      if (best === null){
+        if (prev && prev.silent) prev.d += d;
+        else lead.push({silent: true, d});
+      } else if (prev && !prev.silent && prev.m === best){
+        prev.d += d;
+      } else {
+        lead.push({f: 440 * Math.pow(2, (best - 69) / 12), d, m: best});
+      }
+    }
+    lead.forEach(n => { n.d = Math.round(n.d * 100) / 100; delete n.m; });
+    return lead.some(n => !n.silent) ? lead : null;
+  }
+
+  async function detectNotes(buf){
+    const src = await ctx.decodeAudioData(buf);
+    const len = src.length;
+    const mono = new Float32Array(len);
+    for (let c = 0; c < src.numberOfChannels; c++){
+      const d = src.getChannelData(c);
+      for (let i = 0; i < len; i++) mono[i] += d[i] / src.numberOfChannels;
+    }
+    const dec = Math.max(1, Math.round(src.sampleRate / 11025));
+    const sr = src.sampleRate / dec;
+    const x = new Float32Array(Math.floor(len / dec));
+    for (let i = 0; i < x.length; i++){
+      let s = 0;
+      for (let k = 0; k < dec; k++) s += mono[i * dec + k];
+      x[i] = s / dec;
+    }
+    const W = 512, HOP = 256, TMIN = Math.floor(sr / 1000), TMAX = Math.ceil(sr / 80);
+    const frames = [];
+    const d = new Float32Array(TMAX + 1), cm = new Float32Array(TMAX + 1);
+    for (let t = 0; t + W + TMAX < x.length; t += HOP){
+      if (frames.length % 300 === 299) await new Promise(r => setTimeout(r, 0));
+      let e = 0;
+      for (let i = 0; i < W; i++) e += x[t + i] * x[t + i];
+      if (Math.sqrt(e / W) < 0.01){
+        frames.push(0);
+        continue;
+      }
+      for (let tau = 1; tau <= TMAX; tau++){
+        let s = 0;
+        for (let i = 0; i < W; i++){
+          const df = x[t + i] - x[t + i + tau];
+          s += df * df;
+        }
+        d[tau] = s;
+      }
+      let run = 0;
+      for (let tau = 1; tau <= TMAX; tau++){
+        run += d[tau];
+        cm[tau] = run > 0 ? d[tau] * tau / run : 1;
+      }
+      let pick = 0;
+      for (let tau = TMIN; tau <= TMAX; tau++){
+        if (cm[tau] < 0.15){
+          while (tau + 1 <= TMAX && cm[tau + 1] < cm[tau]) tau++;
+          pick = tau;
+          break;
+        }
+      }
+      frames.push(pick ? sr / pick : 0);
+    }
+    const FS = HOP / sr;
+    const segs = [];
+    let cur = null;
+    frames.forEach((f, i) => {
+      const m = f ? Math.round(69 + 12 * Math.log2(f / 440)) : null;
+      if (m === null){
+        if (cur) segs.push(cur);
+        cur = null;
+        return;
+      }
+      if (cur && cur.m === m) cur.end = i + 1;
+      else {
+        if (cur) segs.push(cur);
+        cur = {m, start: i, end: i + 1};
+      }
+    });
+    if (cur) segs.push(cur);
+    const lead = [];
+    let pos = 0;
+    segs.forEach(sg => {
+      const st = sg.start * FS, en = sg.end * FS;
+      if (en - st < 0.08) return;
+      if (st - pos > 0.05) lead.push({silent: true, d: Math.round((st - pos) * 100) / 100});
+      lead.push({f: 440 * Math.pow(2, (sg.m - 69) / 12), d: Math.round((en - st) * 100) / 100});
+      pos = en;
+    });
+    return lead.some(n => !n.silent) ? lead : null;
+  }
+
+  function addUserSong(title, lead){
+    const key = 'user' + Date.now().toString(36) + USER_SONGS.length;
+    const nonSilent = lead.filter(n => !n.silent);
+    SONGS[key] = lead;
+    CHOIR[key] = [
+      {sync: true, notes: nonSilent.map((n, i) => ({at: i, f: n.f * Math.pow(2, -4 / 12), d: n.d}))},
+      {sync: true, notes: nonSilent.map((n, i) => ({at: i, f: n.f * Math.pow(2, -7 / 12), d: n.d}))}
+    ];
+    SONG_TITLES[key] = title;
+    USER_SONGS.push({key, title});
+    CHOIR_SONGS.push(key);
+    return key;
+  }
+
+  function finishUserSong(title, lead){
+    const key = addUserSong(title, lead);
+    syncModel();
+    if (model.value === 'music' || model.value === 'bell' || model.value === 'organ') $('song').value = key;
+    else $('voice').value = key;
+    syncModel();
+    $('maker').style.display = 'none';
+    msg.className = '';
+    msg.textContent = '\'' + title + '\' 노래가 추가되었습니다.';
+  }
+
+  $('makeMusic').addEventListener('click', () => {
+    const m = $('maker');
+    m.style.display = m.style.display === 'block' ? 'none' : 'block';
+  });
+  $('makerClose').addEventListener('click', () => { $('maker').style.display = 'none'; });
+
+  $('makerNoteBtn').addEventListener('click', () => {
+    const title = $('makerName').value.trim() || '내 음악';
+    const lead = parseSong($('makerNotes').value);
+    if (!lead.some(n => !n.silent)){
+      msg.className = 'err';
+      msg.textContent = '노트를 입력해 주세요.';
+      return;
+    }
+    finishUserSong(title, lead);
+  });
+
+  $('makerFile').addEventListener('change', async () => {
+    const file = $('makerFile').files[0];
+    $('makerFile').value = '';
+    if (!file) return;
+    const title = file.name.replace(/\.[^.]+$/, '') || file.name;
+    msg.className = '';
+    msg.textContent = 'rica note가 음악을 만들고 있어요.';
+    let lead = null;
+    try {
+      await loading;
+      const buf = await file.arrayBuffer();
+      const isMidi = /\.(mid|midi)$/i.test(file.name) || (new Uint8Array(buf, 0, 4).join() === '77,84,104,100');
+      lead = isMidi ? parseMidi(buf) : await detectNotes(buf);
+    } catch (e) {
+      lead = null;
+    }
+    if (!lead){
+      msg.className = 'err';
+      msg.textContent = '노트를 만들지 못했어요. 다른 파일을 올려 주세요.';
+      return;
+    }
+    finishUserSong(title, lead);
+  });
+
+  CHOIR.airplane = bellAirParts(SONGS.airplane);
+  CHOIR_SONGS.push('airplane');
   const ORGAN_PCTS = [99, 86, 74, 62, 50, 38, 25, 14, 2];
   function organMix(base, sr, lead, tempo, parts, vocal){
     const lines = [lead].concat(parts);
@@ -3345,6 +3668,7 @@ const RICA_B64 = {
     chiikawa: 'Chiikawa Siren Song',
     kkutu: 'Kkutu Ending'
   };
+  SONG_TITLES.bellsound = '벨소리';
   const BELL_FILES = ['bell.wav', 'bell_type_2.mp3'];
   const BELL_HZ = [670, 572];
   const PREVIEW_WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
@@ -3372,7 +3696,8 @@ const RICA_B64 = {
     if (!key) return [];
     const tempo = songTempo();
     const semis = songSemis();
-    const choirOn = $('choir').checked && CHOIR[key];
+    const choirParts = CHOIR[key];
+    const choirOn = $('choir').checked && choirParts;
     const lead = (SONGS[key] || SONGS.twinkle).filter(n => choirOn || !n.mute);
     const onsets = [];
     const first = [];
@@ -3387,7 +3712,7 @@ const RICA_B64 = {
     });
     const voices = [first];
     if (choirOn){
-      CHOIR[key].forEach(part => {
+      choirParts.forEach(part => {
         const v = [];
         if (part.sync){
           part.notes.forEach(nt => {
@@ -3620,8 +3945,24 @@ const RICA_B64 = {
   }
 
   const DEMO_TEXT = '안녕하세요. 저는 리카입니다. 라이스잼잼 스튜디오가 개발한 음성 합성 인공지능입니다.';
-  $('demo').addEventListener('click', () => {
+  const jingleVoice = str => {
+    let t = 0;
+    const v = [];
+    parseSong(str).forEach(n => {
+      if (!n.silent) v.push({t, d: n.d, f: noteHz(n.f, 0)});
+      t += n.d;
+    });
+    return v;
+  };
+  $('demo').addEventListener('click', async () => {
     if (gen.disabled) return;
+    if (model.value === 'bell'){
+      gen.disabled = true;
+      const samples = await renderBells([JINGLE_V1, JINGLE_V2, JINGLE_V3].map(jingleVoice));
+      gen.disabled = false;
+      if (samples) deliver(encodeWav(samples, ctx.sampleRate), true);
+      return;
+    }
     const box = $('text');
     const saved = box.value;
     box.value = DEMO_TEXT;
