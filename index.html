@@ -59,6 +59,8 @@
   #maker textarea{min-height:90px;font-size:15px;margin-bottom:10px}
   #maker input[type=file]{width:100%;color:var(--sub);margin-bottom:10px}
   #maker button{width:100%}
+  #rollWrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:#110f17;max-width:100%}
+  #roll{display:block;touch-action:none;cursor:crosshair}
 </style>
 </head>
 <body>
@@ -183,9 +185,13 @@
     </div>
     <button id="makeMusic" class="btn sec" type="button">나만의 음악 만들기</button>
     <div id="maker" class="settings">
-      <p class="grp">노트로 만들기</p>
+      <p class="grp">피아노 롤로 만들기</p>
       <input type="text" id="makerName" placeholder="노래 이름">
-      <textarea id="makerNotes" placeholder="예: c4 0.5 d4 0.5 e4 1"></textarea>
+      <div id="rollWrap"><canvas id="roll"></canvas></div>
+      <div class="switchrow" style="gap:8px"><button id="rollUp" class="btn sec" type="button" style="flex:1;width:auto">▲ 위 옥타브</button><button id="rollDown" class="btn sec" type="button" style="flex:1;width:auto">▼ 아래 옥타브</button></div>
+      <div class="switchrow"><span>음 길이 단위</span><select id="rollStep" style="width:auto;flex:none"><option value="0.1">0.1초</option><option value="0.2">0.2초</option><option value="0.3" selected>0.3초</option><option value="0.5">0.5초</option></select></div>
+      <p class="grp">칸을 누르면 음이 생기고, 가로로 드래그하면 길게 늘어납니다. 음을 누르면 지워집니다.</p>
+      <button id="rollClear" class="btn sec" type="button">지우기</button>
       <button id="makerNoteBtn" class="btn" type="button">음악 만들기</button>
       <p class="grp" style="margin-top:14px">MIDI 또는 음원 파일 올리기</p>
       <input type="file" id="makerFile" accept=".mid,.midi,audio/*">
@@ -592,7 +598,7 @@ const RICA_B64 = {
     if (ver >= 2.1) ensureTense();
     $('text').style.display = organ || bell ? 'none' : '';
     const canMake = (ver >= 1.9 && !!sk) || music || organ || bell;
-    $('makeMusic').style.display = canMake ? '' : 'none';
+    $('makeMusic').style.display = canMake ? 'block' : 'none';
     if (!canMake) $('maker').style.display = 'none';
     const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리']]) : SONG_LIST).concat(userSongList());
     const songSel = $('song');
@@ -2227,7 +2233,7 @@ const RICA_B64 = {
 
   const SONGS = {
     twinkle: parseSong('c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1'),
-    airplane: parseSong('e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 1 d4 0.3 d4 0.3 d4 1 e4 0.3 g4 0.3 g4 1 e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 1 d4 0.3 d4 0.3 e4 0.3 d4 0.3 c4 2'),
+    airplane: parseSong('e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 d4 0.6 e4 0.3 g4 0.3 g4 0.6 e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 e4 0.3 d4 0.3 c4 2'),
     kkutu: parseSong('f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s a#4 0.15s a4 0.15s g4 0.9s f4 0.3s d#4 0.6s 0.3s silent d#4 0.3s d4 0.3s d#4 0.3s d4 0.3s c4 0.3s a#3 0.6s f4 0.6s c4 0.6s a4 0.3s g4 0.3s f4 0.3s g4 0.3s f4 0.3s d#4 0.3s d4 0.3s c#4 0.3s d4 0.3s d#4 0.3s d4 0.6s a#3 0.3s a#3 0.3s f#4 0.9s f4 0.3s d#4 0.6s a#4 0.3s c5 0.3s d5 0.3s c#5 0.3s d5 0.3s d#5 0.3s d5 0.6s a#4 0.3s b4 0.3s c5 0.6s g4 0.3s d5 0.3s c5 0.3s a#4 0.3s a4 0.3s g5 0.3s f5 2.1s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s').concat(parseSong('a#4 0.15s a4 0.15s g4 0.2s d#4 0.2s g4 0.2s a4 0.2s a#4 0.4s g4 0.4s f4 0.2s e4 0.2s f4 0.2s g4 0.2s f4 0.4s d4 0.4s c4 0.2s g3 0.2s f4 0.2s g4 0.2s f4 0.4s c4 0.4s a#3 0.4s f2 0.4s a#2 0.4s').map(n => ({f: n.f, d: n.d, mute: true}))),
     chiikawa: parseSong('d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 0.8s d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 1.6s a4 0.2s a4 0.2s a4 0.4s f4 0.4s g4 0.2s g4 0.2s a4 0.4s a#4 0.4s c5 0.4s c5 0.4s d#5 0.4s d5 1.2s a#4 0.1s a#4 0.1s a#4 0.1s a#4 0.1s c5 0.2s c5 0.1s d5 0.8s 1s silent f4 0.8s f4 0.8s e4 0.8s f4 1.6s'),
     daisy: parseSong('g4 0.9s e4 0.9s c4 0.9s g3 0.9s a3 0.3s b3 0.3s c4 0.3s a3 0.6s c4 0.3 g3 1.8s d4 0.9s g4 0.9s e4 0.9s c4 0.9s a3 0.3s b3 0.3s c4 0.3s d4 0.6s e4 0.3s d4 1.5s e4 0.3s f4 0.3s e4 0.3s d4 0.3s g4 0.6s e4 0.3s d4 0.3s c4 1.2s d4 0.3s e4 0.6s c4 0.3s a3 0.6s c4 0.3s a3 0.3s g3 1.2s g3 0.3s c4 0.6s e4 0.3s d4 0.6s g3 0.3 c4 0.6s e4 0.3s d4 0.3s e4 0.3s f4 0.3s g4 0.3s e4 0.3s c4 0.3s d4 0.6s g3 0.3s c4 1.8s')
@@ -3571,12 +3577,145 @@ const RICA_B64 = {
   });
   $('makerClose').addEventListener('click', () => { $('maker').style.display = 'none'; });
 
+  const ROLL_TOP = 123, ROLL_BOTTOM = 25, ROLL_VIEW = 36;
+  const ROLL = {cols: 64, rows: ROLL_TOP - ROLL_BOTTOM + 1, view: ROLL_VIEW, top: 84, cw: 22, rh: 12, lw: 44, notes: [], drag: null, off: 0};
+  ROLL.off = ROLL_TOP - ROLL.top;
+  const ROLL_NAMES = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b'];
+  const rollMidi = a => ROLL_TOP - a;
+  const rollHz = a => 440 * Math.pow(2, (rollMidi(a) - 69) / 12);
+
+  function drawRoll(){
+    const cv = $('roll'), g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height);
+    for (let v = 0; v < ROLL.view; v++){
+      const a = ROLL.off + v;
+      const m = rollMidi(a);
+      const black = [1, 3, 6, 8, 10].includes(m % 12);
+      g.fillStyle = black ? '#17141f' : '#221e2e';
+      g.fillRect(ROLL.lw, v * ROLL.rh, ROLL.cols * ROLL.cw, ROLL.rh);
+      g.fillStyle = '#2b2639';
+      g.fillRect(0, v * ROLL.rh, ROLL.lw - 2, ROLL.rh - 1);
+      g.fillStyle = '#9d94b5';
+      g.font = '9px sans-serif';
+      g.fillText(ROLL_NAMES[m % 12] + (Math.floor(m / 12) - 1), 3, v * ROLL.rh + ROLL.rh - 3);
+    }
+    for (let c = 0; c <= ROLL.cols; c++){
+      g.fillStyle = c % 4 === 0 ? '#3a344a' : '#2a2536';
+      g.fillRect(ROLL.lw + c * ROLL.cw, 0, 1, ROLL.view * ROLL.rh);
+    }
+    g.fillStyle = '#b78cff';
+    ROLL.notes.forEach(n => {
+      const v = n.r - ROLL.off;
+      if (v < 0 || v >= ROLL.view) return;
+      g.fillRect(ROLL.lw + n.c0 * ROLL.cw + 1, v * ROLL.rh + 1, (n.c1 - n.c0 + 1) * ROLL.cw - 2, ROLL.rh - 2);
+    });
+  }
+
+  function rollXY(e){
+    const cv = $('roll'), rect = cv.getBoundingClientRect();
+    return {x: (e.clientX - rect.left) * (cv.width / rect.width), y: (e.clientY - rect.top) * (cv.height / rect.height)};
+  }
+
+  function rollScrollTo(next){
+    ROLL.off = Math.min(ROLL.rows - ROLL.view, Math.max(0, next));
+    drawRoll();
+  }
+
+  function rollCell(e){
+    const {x, y} = rollXY(e);
+    if (x < ROLL.lw) return null;
+    const c = Math.floor((x - ROLL.lw) / ROLL.cw), v = Math.floor(y / ROLL.rh);
+    if (c < 0 || c >= ROLL.cols || v < 0 || v >= ROLL.view) return null;
+    return {c, r: ROLL.off + v};
+  }
+
+  function rollLead(){
+    const step = parseFloat($('rollStep').value);
+    const pick = [];
+    for (let c = 0; c < ROLL.cols; c++){
+      let best = -1;
+      ROLL.notes.forEach((n, i) => {
+        if (c >= n.c0 && c <= n.c1 && (best < 0 || n.r < ROLL.notes[best].r)) best = i;
+      });
+      pick.push(best);
+    }
+    const lead = [];
+    let c = 0;
+    while (c < ROLL.cols){
+      const id = pick[c];
+      let e = c + 1;
+      while (e < ROLL.cols && pick[e] === id) e++;
+      const d = Math.round((e - c) * step * 100) / 100;
+      if (id < 0) lead.push({silent: true, d});
+      else lead.push({f: rollHz(ROLL.notes[id].r), d});
+      c = e;
+    }
+    while (lead.length && lead[lead.length - 1].silent) lead.pop();
+    return lead;
+  }
+
+  (function initRoll(){
+    const cv = $('roll');
+    cv.width = ROLL.lw + ROLL.cols * ROLL.cw;
+    cv.height = ROLL.view * ROLL.rh;
+    cv.addEventListener('pointerdown', e => {
+      cv.setPointerCapture(e.pointerId);
+      const xy = rollXY(e);
+      if (xy.x < ROLL.lw){
+        ROLL.scroll = {y: xy.y, off: ROLL.off};
+        return;
+      }
+      const p = rollCell(e);
+      if (!p) return;
+      const hit = ROLL.notes.findIndex(n => n.r === p.r && p.c >= n.c0 && p.c <= n.c1);
+      if (hit >= 0){
+        ROLL.notes.splice(hit, 1);
+        ROLL.drag = null;
+      } else {
+        ROLL.drag = {r: p.r, c0: p.c, c1: p.c};
+        ROLL.notes.push(ROLL.drag);
+      }
+      drawRoll();
+    });
+    cv.addEventListener('pointermove', e => {
+      if (ROLL.scroll){
+        const xy = rollXY(e);
+        rollScrollTo(ROLL.scroll.off + Math.round((ROLL.scroll.y - xy.y) / ROLL.rh));
+        return;
+      }
+      const dr = ROLL.drag;
+      if (!dr) return;
+      const p = rollCell(e);
+      if (!p) return;
+      dr.c1 = Math.max(dr.c0, p.c);
+      ROLL.notes = ROLL.notes.filter(n => n === dr || n.r !== dr.r || n.c1 < dr.c0 || n.c0 > dr.c1);
+      drawRoll();
+    });
+    const endDrag = () => { ROLL.drag = null; ROLL.scroll = null; };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+    cv.addEventListener('wheel', e => {
+      e.preventDefault();
+      const steps = Math.max(1, Math.round(Math.abs(e.deltaY) / 30));
+      rollScrollTo(ROLL.off + Math.sign(e.deltaY) * steps);
+    }, {passive: false});
+    $('rollUp').addEventListener('click', () => rollScrollTo(ROLL.off - 12));
+    $('rollDown').addEventListener('click', () => rollScrollTo(ROLL.off + 12));
+    drawRoll();
+  })();
+
+  $('rollClear').addEventListener('click', () => {
+    ROLL.notes = [];
+    ROLL.drag = null;
+    drawRoll();
+  });
+
   $('makerNoteBtn').addEventListener('click', () => {
     const title = $('makerName').value.trim() || '내 음악';
-    const lead = parseSong($('makerNotes').value);
+    const lead = rollLead();
     if (!lead.some(n => !n.silent)){
       msg.className = 'err';
-      msg.textContent = '노트를 입력해 주세요.';
+      msg.textContent = '노트를 찍어 주세요.';
       return;
     }
     finishUserSong(title, lead);
