@@ -1937,8 +1937,10 @@ const RICA_B64 = {
       }
       const sn = screamAt(sylList, i);
       if (sn){
+        const trill = [];
+        for (let t = 0; t <= 20; t++) trill.push([t * 0.05, t % 2 === 0 ? 2500 : 2400]);
         for (let k = 0; k < sn; k++){
-          lex[sylList[i + k].sy] = k === 0 ? {f: [2400], d: 0.05 * keep + (sylList[i].keys[0] === 'ㄲ' && raw['ㄲ'] ? rawOf('ㄲ').length / sr : 0)} : {f: [2600], d: (k === sn - 1 ? 0.35 : 0.2) * keep};
+          lex[sylList[i + k].sy] = k === 0 ? {f: [2400], d: 0.05 * keep + (sylList[i].keys[0] === 'ㄲ' && raw['ㄲ'] ? rawOf('ㄲ').length / sr : 0)} : k === sn - 1 ? {f: [2500], d: 0.35 * keep, fa: [], drop: true} : {f: [2500], d: 0.2 * keep, fa: trill};
         }
         screamEnds.push(sylList[i + sn - 1].sy);
         i += sn - 1;
@@ -1983,7 +1985,8 @@ const RICA_B64 = {
         e.segs.forEach(s => { s.d *= sc; });
       }
       e.fixed = true;
-      e.fa = L.f.length > 1 ? [[0.1, L.f[0]], [0.95, L.f[1]]] : [[0.5, L.f[0]]];
+      e.fa = L.fa || (L.f.length > 1 ? [[0.1, L.f[0]], [0.95, L.f[1]]] : [[0.5, L.f[0]]]);
+      e.drop = !!L.drop;
     }
 
     let lastN = -1;
@@ -2031,18 +2034,17 @@ const RICA_B64 = {
         if (e.sy === sy && (e.t === 'n' || e.t === 'r')) at = i;
       });
       if (at < 0) return;
-      const stop = raw['ㄲ'] ? 'ㄲ' : 'ㄱ';
-      if (events[at].t === 'r') events[at].k = stop;
       const extra = [];
       for (let k = 0; k < 3; k++){
         extra.push({t: 'br', pt: 'd'});
-        for (let h = 0; h < 4; h++){
-          extra.push({t: 'r', k: stop, sy: -1});
-          const piece = gaspPiece();
-          if (piece) extra.push({t: 'chunk', buf: piece});
-        }
+        for (let h = 0; h < 25; h++) extra.push({t: 'r', k: 'ㅎ', sy: -1, tight: true});
       }
-      events.splice(at + 1, 0, ...extra);
+      let ins = at + 1;
+      if (events[at].t === 'r'){
+        events.splice(at, 1);
+        ins = at;
+      }
+      events.splice(ins, 0, ...extra);
     });
 
     const lens = [];
@@ -2106,6 +2108,19 @@ const RICA_B64 = {
           if (xs.length && x <= xs[xs.length - 1]) continue;
           xs.push(x);
           ys.push(Math.log2(a[1]));
+        }
+        if (e.drop){
+          const step = Math.round(0.01 * sr);
+          const x0 = T + Math.max(0, L - Math.round(0.05 * sr)), x1 = T + L;
+          const pts = [];
+          for (let x = T, t = 0; x < x0; x += step, t++) pts.push([x, t % 2 === 0 ? 2500 : 2400]);
+          pts.push([x0, 2500], [x1, 1 / L_MAX]);
+          pts.forEach(([x, f]) => {
+            if (!xs.length || x > xs[xs.length - 1]){
+              xs.push(x);
+              ys.push(Math.log2(f));
+            }
+          });
         }
         T += L;
       } else if (e.t === 'p'){
@@ -3449,21 +3464,25 @@ const RICA_B64 = {
     const cuts = [...new Set(notes.flatMap(n => [n.s, n.e]))].sort((a, b2) => a - b2);
     const lead = [];
     for (let i = 0; i + 1 < cuts.length; i++){
-      const a = cuts[i], z = cuts[i + 1];
-      let best = null;
-      notes.forEach(n => { if (n.s <= a + 1e-9 && n.e >= z - 1e-9 && (best === null || n.m > best)) best = n.m; });
-      const d = z - a;
+      const a0 = cuts[i], z = cuts[i + 1];
+      const act = [];
+      notes.forEach(n => { if (n.s <= a0 + 1e-9 && n.e >= z - 1e-9) act.push(n.m); });
+      act.sort((x, y) => y - x);
+      const best = act.length ? act[0] : null;
+      const extra = act.slice(1).filter((m, j, arr) => m !== best && arr.indexOf(m) === j);
+      const key = best === null ? 'rest' : best + '|' + extra.join(',');
+      const d = z - a0;
       const prev = lead[lead.length - 1];
       if (best === null){
         if (prev && prev.silent) prev.d += d;
         else lead.push({silent: true, d});
-      } else if (prev && !prev.silent && prev.m === best){
+      } else if (prev && !prev.silent && prev.key === key){
         prev.d += d;
       } else {
-        lead.push({f: 440 * Math.pow(2, (best - 69) / 12), d, m: best});
+        lead.push({f: 440 * Math.pow(2, (best - 69) / 12), d, key, extra: extra.map(m => 440 * Math.pow(2, (m - 69) / 12))});
       }
     }
-    lead.forEach(n => { n.d = Math.round(n.d * 100) / 100; delete n.m; });
+    lead.forEach(n => { n.d = Math.round(n.d * 100) / 100; delete n.key; delete n.m; });
     return lead.some(n => !n.silent) ? lead : null;
   }
 
@@ -3550,13 +3569,19 @@ const RICA_B64 = {
     const key = 'user' + Date.now().toString(36) + USER_SONGS.length;
     const nonSilent = lead.filter(n => !n.silent);
     SONGS[key] = lead;
-    CHOIR[key] = [
-      {sync: true, notes: nonSilent.map((n, i) => ({at: i, f: n.f * Math.pow(2, -4 / 12), d: n.d}))},
-      {sync: true, notes: nonSilent.map((n, i) => ({at: i, f: n.f * Math.pow(2, -7 / 12), d: n.d}))}
-    ];
+    const depth = Math.max(0, ...nonSilent.map(n => (n.extra || []).length));
+    const parts = [];
+    for (let k = 0; k < depth; k++){
+      const notes = [];
+      nonSilent.forEach((n, i) => { if (n.extra && n.extra[k]) notes.push({at: i, f: n.extra[k], d: n.d}); });
+      if (notes.length) parts.push({sync: true, notes});
+    }
+    if (parts.length){
+      CHOIR[key] = parts;
+      CHOIR_SONGS.push(key);
+    }
     SONG_TITLES[key] = title;
     USER_SONGS.push({key, title});
-    CHOIR_SONGS.push(key);
     return key;
   }
 
@@ -3631,23 +3656,22 @@ const RICA_B64 = {
 
   function rollLead(){
     const step = parseFloat($('rollStep').value);
-    const pick = [];
+    const cols = [];
     for (let c = 0; c < ROLL.cols; c++){
-      let best = -1;
-      ROLL.notes.forEach((n, i) => {
-        if (c >= n.c0 && c <= n.c1 && (best < 0 || n.r < ROLL.notes[best].r)) best = i;
-      });
-      pick.push(best);
+      const cov = [];
+      ROLL.notes.forEach((n, i) => { if (c >= n.c0 && c <= n.c1) cov.push(i); });
+      cov.sort((x, y) => ROLL.notes[x].r - ROLL.notes[y].r);
+      cols.push(cov);
     }
     const lead = [];
     let c = 0;
     while (c < ROLL.cols){
-      const id = pick[c];
+      const key = cols[c].join(',');
       let e = c + 1;
-      while (e < ROLL.cols && pick[e] === id) e++;
+      while (e < ROLL.cols && cols[e].join(',') === key) e++;
       const d = Math.round((e - c) * step * 100) / 100;
-      if (id < 0) lead.push({silent: true, d});
-      else lead.push({f: rollHz(ROLL.notes[id].r), d});
+      if (!cols[c].length) lead.push({silent: true, d});
+      else lead.push({f: rollHz(ROLL.notes[cols[c][0]].r), d, extra: cols[c].slice(1).map(i => rollHz(ROLL.notes[i].r))});
       c = e;
     }
     while (lead.length && lead[lead.length - 1].silent) lead.pop();
