@@ -370,7 +370,7 @@ const RICA_B64 = {
   const DESC = {
     'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick을 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
     'srjs': 'srjs sound system은 말을 하지 않고 악기 소리로 노래를 연주하는 시스템입니다. 설정의 음색에서 벨, 오르간, 자동을 고를 수 있습니다.',
-    'auto': '자동 음색은 곡에 맞춰 악기를 나눠 연주합니다. 지금은 We Wish You a Merry Christmas에서만 보컬 1을 벨이, 보컬 2와 3을 오르간이 연주하며, 다른 곡은 벨로 연주합니다.',
+    'auto': '자동 음색은 가장 높은 음을 벨이, 그보다 낮은 음을 오르간이 연주합니다. We Wish You a Merry Christmas는 보컬 1을 벨이, 보컬 2와 3을 오르간이 연주합니다.',
     'organ': '오르간 음색은 오르간 소리를 냅니다.',
     'bell': '벨 음색은 다양한 벨소리를 낼 수 있습니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
@@ -2367,7 +2367,7 @@ const RICA_B64 = {
   SONGS.bellsound = parseSong('a5 0.5s f5 0.5s');
   SONGS.xmas = parseSong('c#5 0.4s f#5 0.4s f#5 0.2s g#5 0.2s f#5 0.2s f5 0.2s d#5 0.4s d#5 0.4s d#5 0.4s g#5 0.4s g#5 0.2s a#5 0.2s g#5 0.2s f#5 0.2s f5 0.4s c#5 0.4s c#5 0.4s a#5 0.4s a#5 0.2s b5 0.2s a#5 0.2s g#5 0.2s f#5 0.4s d#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.8s');
   const XMAS_B_AT = SONGS.xmas.length + 1;
-  SONGS.xmas = SONGS.xmas.concat(parseSong('c#5 0.4s f#5 0.4s f#5 0.4s f#5 0.4s f5 0.8s f5 0.4s f#5 0.4s f5 0.4s d#5 0.4s c#5 0.4s g#5 0.4s a#5 0.4s g#5 0.4s f#5 0.4s c#6 0.4s c#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.4s'));
+  SONGS.xmas = SONGS.xmas.concat(parseSong('c#5 0.4s f#5 0.4s f#5 0.4s f#5 0.4s f5 0.8s f5 0.4s f#5 0.4s f5 0.4s d#5 0.4s c#5 0.8s g#5 0.4s a#5 0.4s g#5 0.4s f#5 0.4s c#6 0.4s c#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.4s'));
   const bellAirParts = lead => {
     const ns = lead.filter(n => !n.silent);
     const pitch = name => parseSong(name + ' 1s')[0].f;
@@ -2405,7 +2405,7 @@ const RICA_B64 = {
   const XMAS_VOCAL_2_SUB = '2.4s silent g#4 0.2s a#4 0.2s g#4 0.2s a#4 0.2s 1.6s silent a#4 0.2s b4 0.2s a#4 0.2s b4 0.2s';
   const XMAS_VOCAL_3 = 'f#2 1.2s b2 1.2s g#2 1.2s c#3 1.2s a#2 1.2s d#3 1.2s g#2 0.8s c#3 0.4s f#2 1.2s';
   const XMAS_VOCAL_2_B = 'a#4 0.2s a#4 0.2s a#4 0.4s a#4 0.4s g#4 0.2s g#4 0.2s g#4 0.8s a#4 0.2s a#4 0.2s a#4 0.4s g#4 0.4s f4 0.2s f4 0.2s c#4 0.8s a#4 0.2s a#4 0.2s g#4 0.4s a#4 0.4s c#5 0.2s c#5 0.2s g#4 0.4s g#4 0.4s b4 0.2s g#4 0.2s a#4 0.2s f#4 0.2s g#4 0.2s f4 0.2s ' + 'f#4 0.05s g#4 0.05s '.repeat(7) + 'f#4 0.1s';
-  const XMAS_VOCAL_3_B = 'f#2 1.2s c#3 1.2s d#3 0.8s g#2 0.4s c#3 1.2s f#2 1.2s c#3 1.2s g#2 0.8s c#3 0.4s c#2 1.2s';
+  const XMAS_VOCAL_3_B = 'f#2 1.2s c#3 1.2s d#3 0.8s g#2 0.4s c#3 1.2s f#2 1.2s c#3 1.2s g#2 0.8s c#3 0.4s f#2 1.2s';
   CHOIR.xmas = [
     mergeSync(
       holdPart(SONGS.xmas, XMAS_VOCAL_2, [1], 0),
@@ -3435,7 +3435,7 @@ const RICA_B64 = {
     msg.className = '';
     msg.textContent = 'rica가 음성을 합성하고 있어요.';
 
-    const samples = isAuto() && songKey() === 'xmas' ? await renderAuto(voices) : await renderBells(voices);
+    const samples = isAuto() && voices.length > 1 ? await renderAuto(voices) : await renderBells(voices);
     if (!samples){
       msg.className = 'err';
       msg.textContent = ERR;
@@ -3883,24 +3883,36 @@ const RICA_B64 = {
   }
 
   async function renderAuto(voices){
-    const bellOut = await renderBells(voices.slice(0, 1));
+    const key = songKey();
+    const lead = SONGS[key] || SONGS.twinkle;
+    const lines = [lead].concat(CHOIR[key] || []);
+    const mean = v => (v.length ? v.reduce((a, x) => a + x.f, 0) / v.length : 0);
+    let top = 0;
+    if (key !== 'xmas') voices.forEach((v, i) => { if (mean(v) > mean(voices[top])) top = i; });
+    const bellOut = await renderBells([voices[top]]);
     await loading;
     await beepLoading;
     await prepareBells();
     if (!bellOut || failed || !ctx) return null;
     geunSing = false;
     quickSing = false;
-    const lead = SONGS.xmas;
     const base = [];
     lead.filter(n => !n.silent).forEach(() => base.push({m: 'syl'}, 'ㅡ'));
-    const organOut = organLines(base, ctx.sampleRate, CHOIR.xmas, songTempo(), lead);
+    const organOut = organLines(base, ctx.sampleRate, lines.filter((_, i) => i !== top), songTempo(), lead);
+    const level = a => {
+      let sum = 0, cnt = 0;
+      for (let i = 0; i < a.length; i++){
+        if (Math.abs(a[i]) > 0.001){ sum += a[i] * a[i]; cnt++; }
+      }
+      return cnt ? Math.sqrt(sum / cnt) : 0;
+    };
+    const bl = level(bellOut), ol = level(organOut);
+    const bg = bl > 0 ? 0.1 / bl : 0;
+    const og = ol > 0 ? 0.16 / ol : 0;
     const n = Math.max(bellOut.length, organOut.length);
     const out = new Float32Array(n);
-    let bp = 0;
-    for (let i = 0; i < bellOut.length; i++) bp = Math.max(bp, Math.abs(bellOut[i]));
-    const bg = bp > 0 ? 0.6 / bp : 0;
     for (let i = 0; i < bellOut.length; i++) out[i] += bellOut[i] * bg;
-    for (let i = 0; i < organOut.length; i++) out[i] += organOut[i] * 0.45;
+    for (let i = 0; i < organOut.length; i++) out[i] += organOut[i] * og;
     let pk = 0;
     for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
     if (pk > 0) for (let i = 0; i < n; i++) out[i] *= 0.98 / pk;
