@@ -72,8 +72,7 @@
       <label for="model">모델</label>
       <select id="model">
         <option value="quick">rica quick</option>
-        <option value="organ">rica organ</option>
-        <option value="bell">rica bell</option>
+        <option value="srjs">srjs sound system</option>
         <option value="2.1" selected>rica2.1</option>
         <option value="2.0">rica2.0</option>
         <option value="1.9">rica1.9</option>
@@ -118,6 +117,14 @@
         <select id="pq">
           <option value="quick" selected>일반</option>
           <option value="hq">고품질</option>
+        </select>
+      </div>
+      <div class="field" id="timbreRow" style="display:none">
+        <p class="grp">음색</p>
+        <select id="timbre">
+          <option value="bell" selected>벨</option>
+          <option value="organ">오르간</option>
+          <option value="auto">자동</option>
         </select>
       </div>
       <div class="field" id="songRow" style="display:none">
@@ -344,6 +351,7 @@ const RICA_B64 = {
   const withHq = list => [].concat(...list.map(w => [[w[0], w[1]], [w[0] + ':hq', w[1] + ' (고품질)']]));
   const SONG_VOICES = withHq(SONG_LIST);
   const SONG_VOICES_20 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩']]));
+  const SONG_VOICES_21 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas']]));
   const CHOIR_SONGS = ['twinkle', 'daisy', 'kkutu'];
   const USER_SONGS = [];
   const userSongList = () => USER_SONGS.map(u => [u.key, u.title]);
@@ -354,10 +362,17 @@ const RICA_B64 = {
   const msg = $('msg'), gen = $('gen'), result = $('result'), player = $('player'), dl = $('dl');
   const model = $('model'), gear = $('gear'), settings = $('settings'), speed = $('speed');
   const infoBtn = $('info'), infoBox = $('modelInfo');
+  const timbre = $('timbre');
+  const isSrjs = () => model.value === 'srjs';
+  const isOrgan = () => isSrjs() && timbre.value === 'organ';
+  const isBell = () => isSrjs() && timbre.value !== 'organ';
+  const isAuto = () => isSrjs() && timbre.value === 'auto';
   const DESC = {
     'quick': '장문을 읽고 싶은데 시간이 없으신가요? rica quick을 사용해 보세요. rica quick은 다른 rica 모델보다 훨씬 빠른 속도로 말할 수 있습니다.',
-    'organ': 'rica 중 유일하게 말을 안하고 오르간 소리를 내는 모델입니다.',
-    'bell': '다양한 벨소리를 낼 수 있습니다.',
+    'srjs': 'srjs sound system은 말을 하지 않고 악기 소리로 노래를 연주하는 시스템입니다. 설정의 음색에서 벨, 오르간, 자동을 고를 수 있습니다.',
+    'auto': '자동 음색은 곡에 맞춰 악기를 나눠 연주합니다. 지금은 We Wish You a Merry Christmas에서만 보컬 1을 벨이, 보컬 2와 3을 오르간이 연주하며, 다른 곡은 벨로 연주합니다.',
+    'organ': '오르간 음색은 오르간 소리를 냅니다.',
+    'bell': '벨 음색은 다양한 벨소리를 낼 수 있습니다.',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -372,7 +387,7 @@ const RICA_B64 = {
     '1.7': 'rica 1.7은 기존에 구두점 발음 설정을 꺼도 알 수 없는 기호가 나오면 "알 수 없는 문자"를 계속 발음하던 버그를 수정하였으며, 더 많은 구두점을 발음할 수 있습니다.',
     '1.8': 'rica 1.8은 음성 종류를 고를 수 있으며, 더 자연스러운 억양으로 말하거나 소곤거리는 목소리로 말할 수 있습니다.'
   };
-  const showInfo = () => { infoBox.textContent = DESC[model.value] || ''; };
+  const showInfo = () => { infoBox.textContent = isSrjs() ? DESC.srjs + ' ' + DESC[timbre.value] : (DESC[model.value] || ''); };
   infoBtn.addEventListener('click', () => {
     if (infoBox.style.display === 'none'){
       showInfo();
@@ -531,9 +546,9 @@ const RICA_B64 = {
   })();
 
   function songKey(){
-    if (model.value === 'organ') return null;
-    if (model.value === 'music' || model.value === 'bell') return $('song').value;
-    if (parseFloat(model.value) >= 1.9 && ((parseFloat(model.value) >= 2 ? SONG_VOICES_20 : SONG_VOICES).some(v => v[0] === $('voice').value) || USER_SONGS.some(u => u.key === $('voice').value))) return $('voice').value.replace(/:hq$/, '');
+    if (isOrgan()) return null;
+    if (model.value === 'music' || isBell()) return $('song').value;
+    if (parseFloat(model.value) >= 1.9 && ((parseFloat(model.value) >= 2.1 ? SONG_VOICES_21 : parseFloat(model.value) >= 2 ? SONG_VOICES_20 : SONG_VOICES).some(v => v[0] === $('voice').value) || USER_SONGS.some(u => u.key === $('voice').value))) return $('voice').value.replace(/:hq$/, '');
     return null;
   }
 
@@ -547,15 +562,17 @@ const RICA_B64 = {
     const ver = parseFloat(model.value);
     const music = model.value === 'music';
     const quick = model.value === 'quick';
-    const organ = model.value === 'organ';
-    const bell = model.value === 'bell';
-    const hasSettings = music || quick || organ || bell || ver >= 1.3;
+    const srjs = isSrjs();
+    const organ = isOrgan();
+    const bell = isBell();
+    const hasSettings = music || quick || srjs || ver >= 1.3;
+    $('timbreRow').style.display = srjs ? '' : 'none';
     const v18 = ver >= 1.8;
     gear.style.display = hasSettings ? '' : 'none';
     $('profRow').style.display = ver >= 1.4 || music || quick ? '' : 'none';
     $('numRow').style.display = ver >= 1.6 || music || quick ? '' : 'none';
     const voiceEl = $('voice');
-    const want0 = ver >= 2 ? VOICES.concat(GEUN, SONG_VOICES_20) : ver >= 1.9 ? VOICES.concat(SONG_VOICES) : VOICES;
+    const want0 = ver >= 2.1 ? VOICES.concat(GEUN, SONG_VOICES_21) : ver >= 2 ? VOICES.concat(GEUN, SONG_VOICES_20) : ver >= 1.9 ? VOICES.concat(SONG_VOICES) : VOICES;
     const want = ver >= 1.9 ? want0.concat(userSongList()) : want0;
     if (voiceEl.options.length !== want.length || want.some((w, i) => voiceEl.options[i].value !== w[0])){
       const cur = voiceEl.value;
@@ -600,7 +617,7 @@ const RICA_B64 = {
     const canMake = (ver >= 1.9 && !!sk) || music || organ || bell;
     $('makeMusic').style.display = canMake ? 'block' : 'none';
     if (!canMake) $('maker').style.display = 'none';
-    const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리']]) : SONG_LIST).concat(userSongList());
+    const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리'], ['xmas', 'We Wish You a Merry Christmas']]) : SONG_LIST).concat(userSongList());
     const songSel = $('song');
     if (songSel.options.length !== songList.length || songList.some((w, i) => songSel.options[i].value !== w[0])){
       const curSong = songSel.value;
@@ -638,9 +655,14 @@ const RICA_B64 = {
   $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
   model.addEventListener('change', () => {
     $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
-    if (model.value === 'organ') $('choir').checked = false;
+    if (isOrgan()) $('choir').checked = false;
     syncModel();
-    if (model.value === 'music') settings.style.display = 'block';
+    if (model.value === 'music' || isSrjs()) settings.style.display = 'block';
+    if (infoBox.style.display !== 'none') showInfo();
+  });
+  timbre.addEventListener('change', () => {
+    if (isOrgan()) $('choir').checked = false;
+    syncModel();
     if (infoBox.style.display !== 'none') showInfo();
   });
   gear.addEventListener('click', () => {
@@ -2298,7 +2320,7 @@ const RICA_B64 = {
     return {sync: true, notes};
   }
 
-  function holdPart(lead, str, starts, lag){
+  function holdPart(lead, str, starts, lag, tail = false){
     const spans = [];
     let t = 0, k = 0;
     lead.forEach(n => {
@@ -2314,7 +2336,7 @@ const RICA_B64 = {
       let u = onsetOf.get(e) + lag;
       pat.forEach(nt => {
         if (!nt.silent){
-          const sp = spans.find(x => u >= x.t0 - 1e-4 && u < x.t1 - 1e-4);
+          const sp = spans.find(x => u >= x.t0 - 1e-4 && u < x.t1 - 1e-4) || (tail ? spans.filter(x => x.at >= 0 && x.t0 <= u + 1e-4).pop() : null);
           if (sp && sp.at >= 0) notes.push({at: sp.at, off: Math.max(0, u - sp.t0), f: nt.f, d: nt.d});
         }
         u += nt.d;
@@ -2343,6 +2365,9 @@ const RICA_B64 = {
   }
 
   SONGS.bellsound = parseSong('a5 0.5s f5 0.5s');
+  SONGS.xmas = parseSong('c#5 0.4s f#5 0.4s f#5 0.2s g#5 0.2s f#5 0.2s f5 0.2s d#5 0.4s d#5 0.4s d#5 0.4s g#5 0.4s g#5 0.2s a#5 0.2s g#5 0.2s f#5 0.2s f5 0.4s c#5 0.4s c#5 0.4s a#5 0.4s a#5 0.2s b5 0.2s a#5 0.2s g#5 0.2s f#5 0.4s d#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.8s');
+  const XMAS_B_AT = SONGS.xmas.length + 1;
+  SONGS.xmas = SONGS.xmas.concat(parseSong('c#5 0.4s f#5 0.4s f#5 0.4s f#5 0.4s f5 0.8s f5 0.4s f#5 0.4s f5 0.4s d#5 0.4s c#5 0.4s g#5 0.4s a#5 0.4s g#5 0.4s f#5 0.4s c#6 0.4s c#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.4s'));
   const bellAirParts = lead => {
     const ns = lead.filter(n => !n.silent);
     const pitch = name => parseSong(name + ' 1s')[0].f;
@@ -2376,6 +2401,23 @@ const RICA_B64 = {
       octaveDown(SONGS.daisy)
     ]
   };
+  const XMAS_VOCAL_2 = 'f#4 0.2s g#4 0.2s f#4 0.2s g#4 0.2s f#4 0.2s f4 0.2s d#4 0.2s f4 0.2s d#4 0.2s f4 0.2s g#4 0.1s a4 0.1s a#4 0.1s b4 0.1s c5 0.8s g#4 0.2s f#4 0.2s f4 0.2s f#4 0.2s f4 0.2s d#4 0.2s c#4 0.1s d4 0.1s d#4 0.1s e4 0.1s f4 0.8s a#4 0.2s g#4 0.2s f#4 0.2s g#4 0.2s f#4 0.2s g#4 0.2s f#4 0.4s b4 0.2s g#4 0.2s a#4 0.2s f#4 0.2s g#4 0.2s f4 0.2s ' + 'f#4 0.05s g#4 0.05s '.repeat(7) + 'f#4 0.1s';
+  const XMAS_VOCAL_2_SUB = '2.4s silent g#4 0.2s a#4 0.2s g#4 0.2s a#4 0.2s 1.6s silent a#4 0.2s b4 0.2s a#4 0.2s b4 0.2s';
+  const XMAS_VOCAL_3 = 'f#2 1.2s b2 1.2s g#2 1.2s c#3 1.2s a#2 1.2s d#3 1.2s g#2 0.8s c#3 0.4s f#2 1.2s';
+  const XMAS_VOCAL_2_B = 'a#4 0.2s a#4 0.2s a#4 0.4s a#4 0.4s g#4 0.2s g#4 0.2s g#4 0.8s a#4 0.2s a#4 0.2s a#4 0.4s g#4 0.4s f4 0.2s f4 0.2s c#4 0.8s a#4 0.2s a#4 0.2s g#4 0.4s a#4 0.4s c#5 0.2s c#5 0.2s g#4 0.4s g#4 0.4s b4 0.2s g#4 0.2s a#4 0.2s f#4 0.2s g#4 0.2s f4 0.2s ' + 'f#4 0.05s g#4 0.05s '.repeat(7) + 'f#4 0.1s';
+  const XMAS_VOCAL_3_B = 'f#2 1.2s c#3 1.2s d#3 0.8s g#2 0.4s c#3 1.2s f#2 1.2s c#3 1.2s g#2 0.8s c#3 0.4s c#2 1.2s';
+  CHOIR.xmas = [
+    mergeSync(
+      holdPart(SONGS.xmas, XMAS_VOCAL_2, [1], 0),
+      holdPart(SONGS.xmas, XMAS_VOCAL_2_SUB, [1], 0),
+      holdPart(SONGS.xmas, XMAS_VOCAL_2_B, [XMAS_B_AT], 0, true)
+    ),
+    mergeSync(
+      holdPart(SONGS.xmas, XMAS_VOCAL_3, [1], 0),
+      holdPart(SONGS.xmas, XMAS_VOCAL_3_B, [XMAS_B_AT], 0, true)
+    )
+  ];
+  CHOIR_SONGS.push('xmas');
 
   function splitSyllable(run){
     let i = 0;
@@ -2998,7 +3040,7 @@ const RICA_B64 = {
   });
 
   gen.addEventListener('click', async () => {
-    if (model.value === 'device' || model.value === 'quick' || model.value === 'organ' || songKey()) return;
+    if (model.value === 'device' || model.value === 'quick' || isSrjs() || songKey()) return;
     if (failed) return;
     const isDemo = demoRun;
     const ver = parseFloat(model.value);
@@ -3294,7 +3336,7 @@ const RICA_B64 = {
 
   gen.addEventListener('click', async () => {
     const key = songKey();
-    if (!key || failed || model.value === 'bell') return;
+    if (!key || failed || isBell()) return;
     const isDemo = demoRun;
     const songVer = parseFloat(model.value) >= 2.1 ? 2.1 : 1.9;
     const base = buildQueue($('text').value, songVer, $('punct').checked, $('prof').checked, $('gather').checked);
@@ -3380,7 +3422,7 @@ const RICA_B64 = {
   }
 
   gen.addEventListener('click', async () => {
-    if (model.value !== 'bell' || failed) return;
+    if (!isBell() || failed) return;
     const isDemo = demoRun;
     const voices = songVoices();
     if (!voices.some(v => v.length)) return;
@@ -3393,7 +3435,7 @@ const RICA_B64 = {
     msg.className = '';
     msg.textContent = 'rica가 음성을 합성하고 있어요.';
 
-    const samples = await renderBells(voices);
+    const samples = isAuto() && songKey() === 'xmas' ? await renderAuto(voices) : await renderBells(voices);
     if (!samples){
       msg.className = 'err';
       msg.textContent = ERR;
@@ -3588,7 +3630,7 @@ const RICA_B64 = {
   function finishUserSong(title, lead){
     const key = addUserSong(title, lead);
     syncModel();
-    if (model.value === 'music' || model.value === 'bell' || model.value === 'organ') $('song').value = key;
+    if (model.value === 'music' || isSrjs()) $('song').value = key;
     else $('voice').value = key;
     syncModel();
     $('maker').style.display = 'none';
@@ -3791,7 +3833,7 @@ const RICA_B64 = {
   }
 
   gen.addEventListener('click', async () => {
-    if (model.value !== 'organ' || failed) return;
+    if (!isOrgan() || failed) return;
     const isDemo = demoRun;
     const lead = SONGS[$('song').value] || SONGS.twinkle;
     const N = lead.filter(n => !n.silent).length;
@@ -3824,6 +3866,47 @@ const RICA_B64 = {
     deliver(encodeWav(samples, sr), isDemo);
   });
 
+  function organLines(base, sr, lines, tempo, lead){
+    const tracks = [];
+    lines.forEach(line => {
+      ORGAN_PCTS.forEach(p => {
+        tracks.push(singSong(base, sr, line, tempo, (p - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN), true, false, lead));
+      });
+    });
+    const n = Math.max(...tracks.map(l => l.length));
+    const out = new Float32Array(n);
+    tracks.forEach(l => { for (let i = 0; i < l.length; i++) out[i] += l[i]; });
+    let pk = 0;
+    for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+    if (pk > 0) for (let i = 0; i < n; i++) out[i] /= pk;
+    return out;
+  }
+
+  async function renderAuto(voices){
+    const bellOut = await renderBells(voices.slice(0, 1));
+    await loading;
+    await beepLoading;
+    await prepareBells();
+    if (!bellOut || failed || !ctx) return null;
+    geunSing = false;
+    quickSing = false;
+    const lead = SONGS.xmas;
+    const base = [];
+    lead.filter(n => !n.silent).forEach(() => base.push({m: 'syl'}, 'ㅡ'));
+    const organOut = organLines(base, ctx.sampleRate, CHOIR.xmas, songTempo(), lead);
+    const n = Math.max(bellOut.length, organOut.length);
+    const out = new Float32Array(n);
+    let bp = 0;
+    for (let i = 0; i < bellOut.length; i++) bp = Math.max(bp, Math.abs(bellOut[i]));
+    const bg = bp > 0 ? 0.6 / bp : 0;
+    for (let i = 0; i < bellOut.length; i++) out[i] += bellOut[i] * bg;
+    for (let i = 0; i < organOut.length; i++) out[i] += organOut[i] * 0.45;
+    let pk = 0;
+    for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+    if (pk > 0) for (let i = 0; i < n; i++) out[i] *= 0.98 / pk;
+    return out;
+  }
+
   const SONG_TITLES = {
     twinkle: 'Twinkle Twinkle Little Star',
     airplane: 'Mary Had a Little Lamb',
@@ -3832,12 +3915,14 @@ const RICA_B64 = {
     kkutu: 'Kkutu Ending'
   };
   SONG_TITLES.bellsound = '벨소리';
+  SONG_TITLES.xmas = 'We Wish You a Merry Christmas';
   const BELL_FILES = ['bell.wav', 'bell_type_2.mp3'];
   const BELL_HZ = [670, 572];
   const PREVIEW_WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
   const PREVIEW_GAIN = [-6, -8, -17, -18];
   const TONE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js';
   const MIDI_PROGRAMS = [11, 10, 0, 81];
+  const XMAS_PROGRAMS = [10, 56, 56, 56];
 
   function songTempo(){
     const sp = parseInt($('speedPct').value, 10);
@@ -4082,7 +4167,7 @@ const RICA_B64 = {
     return [0x4D, 0x54, 0x72, 0x6B, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, ...data];
   }
 
-  function midiFile(voices, title){
+  function midiFile(voices, title, programs = MIDI_PROGRAMS){
     const TPS = 960;
     const tracks = [midiTrack([
       {tick: 0, order: -2, bytes: midiText(0x03, title)},
@@ -4092,7 +4177,7 @@ const RICA_B64 = {
       if (!v.length) return;
       const ev = [
         {tick: 0, order: -3, bytes: midiText(0x03, 'vocal ' + (i + 1))},
-        {tick: 0, order: -1, bytes: [0xC0 | i, MIDI_PROGRAMS[i]]}
+        {tick: 0, order: -1, bytes: [0xC0 | i, programs[i]]}
       ];
       v.forEach(n => {
         const note = Math.min(127, Math.max(0, Math.round(69 + 12 * Math.log2(n.f / 440))));
@@ -4119,7 +4204,7 @@ const RICA_B64 = {
   };
   $('demo').addEventListener('click', async () => {
     if (gen.disabled) return;
-    if (model.value === 'bell'){
+    if (isBell()){
       gen.disabled = true;
       const samples = await renderBells([JINGLE_V1, JINGLE_V2, JINGLE_V3].map(jingleVoice));
       gen.disabled = false;
@@ -4139,7 +4224,7 @@ const RICA_B64 = {
     const key = songKey();
     if (!key) return;
     const title = SONG_TITLES[key] || key;
-    const bytes = midiFile(songVoices(), title);
+    const bytes = midiFile(songVoices(), title, key === 'xmas' ? XMAS_PROGRAMS : MIDI_PROGRAMS);
     const url = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}));
     const a = document.createElement('a');
     a.href = url;
