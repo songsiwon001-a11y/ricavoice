@@ -351,7 +351,7 @@ const RICA_B64 = {
   const withHq = list => [].concat(...list.map(w => [[w[0], w[1]], [w[0] + ':hq', w[1] + ' (고품질)']]));
   const SONG_VOICES = withHq(SONG_LIST);
   const SONG_VOICES_20 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩']]));
-  const SONG_VOICES_21 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas']]));
+  const SONG_VOICES_21 = withHq(SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas'], ['jingle', '징글벨']]));
   const CHOIR_SONGS = ['twinkle', 'daisy', 'kkutu'];
   const USER_SONGS = [];
   const userSongList = () => USER_SONGS.map(u => [u.key, u.title]);
@@ -617,7 +617,7 @@ const RICA_B64 = {
     const canMake = (ver >= 1.9 && !!sk) || music || organ || bell;
     $('makeMusic').style.display = canMake ? 'block' : 'none';
     if (!canMake) $('maker').style.display = 'none';
-    const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리'], ['xmas', 'We Wish You a Merry Christmas']]) : SONG_LIST).concat(userSongList());
+    const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas'], ['jingle', '징글벨']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리'], ['xmas', 'We Wish You a Merry Christmas'], ['jingle', '징글벨']]) : SONG_LIST).concat(userSongList());
     const songSel = $('song');
     if (songSel.options.length !== songList.length || songList.some((w, i) => songSel.options[i].value !== w[0])){
       const curSong = songSel.value;
@@ -2368,6 +2368,7 @@ const RICA_B64 = {
   SONGS.xmas = parseSong('c#5 0.4s f#5 0.4s f#5 0.2s g#5 0.2s f#5 0.2s f5 0.2s d#5 0.4s d#5 0.4s d#5 0.4s g#5 0.4s g#5 0.2s a#5 0.2s g#5 0.2s f#5 0.2s f5 0.4s c#5 0.4s c#5 0.4s a#5 0.4s a#5 0.2s b5 0.2s a#5 0.2s g#5 0.2s f#5 0.4s d#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.8s');
   const XMAS_B_AT = SONGS.xmas.length + 1;
   SONGS.xmas = SONGS.xmas.concat(parseSong('c#5 0.4s f#5 0.4s f#5 0.4s f#5 0.4s f5 0.8s f5 0.4s f#5 0.4s f5 0.4s d#5 0.4s c#5 0.8s g#5 0.4s a#5 0.4s g#5 0.4s f#5 0.4s c#6 0.4s c#5 0.4s c#5 0.4s d#5 0.4s g#5 0.4s f5 0.4s f#5 0.4s'));
+  SONGS.jingle = parseSong('g#4 0.3s f5 0.3s d#5 0.3s c#5 0.3s g#4 1.2s g#4 0.3s f5 0.3s d#5 0.3s c#5 0.3s a#4 1.2s a#4 0.3s f#5 0.3s f5 0.3s d#5 0.3s c5 1.2s g#5 0.3s g#5 0.3s f#5 0.3s d#5 0.3s f5 0.6s c#5 0.6s g#4 0.3s f5 0.3s d#5 0.3s c#5 0.3s g#4 1.2s g#4 0.3s f5 0.3s d#5 0.3s c#5 0.3s a#4 1.2s a#4 0.3s f#5 0.3s f5 0.3s d#5 0.3s g#5 0.3s g#5 0.3s g#5 0.3s g#5 0.3s a#5 0.3s g#5 0.3s f#5 0.3s d#5 0.3s c#5 0.6s c#5 0.075s f5 0.075s g#5 0.075s c#6 0.375s f5 0.3s f5 0.3s f5 0.6s f5 0.3s f5 0.3s f5 0.6s f5 0.3s g#5 0.3s c#5 0.45s d#5 0.15s f5 1.2s f#5 0.3s f#5 0.3s f#5 0.45s f#5 0.15s f#5 0.3s f5 0.3s f5 0.3s f5 0.3s f5 0.3s d#5 0.3s d#5 0.3s f5 0.3s d#5 0.6s g#5 0.6s f5 0.3s f5 0.3s f5 0.6s f5 0.3s f5 0.3s f5 0.6s f5 0.3s g#5 0.3s c#5 0.45s d#5 0.15s f5 1.2s f#5 0.3s f#5 0.3s f#5 0.45s f#5 0.15s f#5 0.3s f5 0.3s f5 0.3s f5 0.3s g#5 0.3s g#5 0.3s f#5 0.3s d#5 0.3s c#5 0.6s f5 0.075s g#5 0.075s c#6 0.375s');
   const bellAirParts = lead => {
     const ns = lead.filter(n => !n.silent);
     const pitch = name => parseSong(name + ' 1s')[0].f;
@@ -2418,6 +2419,15 @@ const RICA_B64 = {
     )
   ];
   CHOIR_SONGS.push('xmas');
+  const JINGLE_VOCAL_2 = 'g#4 0.3s g#4 0.6s f4 0.6s f4 0.3s d#4 0.3s c#4 0.6s f4 0.6s f4 0.6s f#4 0.3s f4 0.3s d#4 0.6s f#4 0.6s d#4 0.6s g#4 0.3s a#4 0.3s c5 0.3s d#5 0.6s c5 0.6s g#4 0.3s f#5 0.3s g5 0.3s g#5 0.3s g#4 0.3s g#4 0.6s f4 0.6s f4 0.3s d#4 0.3s c#4 0.6s f4 0.6s f4 0.6s f#4 0.3s f4 0.3s d#4 0.6s f#4 0.6s d#4 0.3s c5 0.3s c#5 0.3s d5 0.3s d#5 0.3s c5 0.6s d#5 0.6s g#4 0.6s g#4 0.6s c#5 0.3s g#4 0.3s c#4 0.3s g#4 0.3s c#5 0.3s g#4 0.3s c#4 0.3s g#4 0.3s c#5 0.6s g#4 0.6s c#5 0.3s g#4 0.3s g#4 0.6s a#4 0.6s a#4 0.6s a#4 0.3s c#5 0.3s c5 0.3s c#5 0.3s g#4 0.6s g#4 0.6s c5 0.3s c#5 0.3s d5 0.3s d#5 0.3s c#5 0.3s g#4 0.3s c#4 0.3s g#4 0.3s c#5 0.3s g#4 0.3s c#4 0.3s g#4 0.3s c#5 0.6s g#4 0.6s c#5 0.3s g#4 0.3s g#4 0.6s a#4 0.6s a#4 0.6s a#4 0.3s c#5 0.3s c5 0.3s c#5 0.3s c#5 0.3s c#5 0.3s c5 0.3s g#4 0.3s g#4 0.6s c#5 0.6s';
+  const JINGLE_VOCAL_2_SUB = '23.4s silent c#5 0.3s f5 0.3s 9.0s silent c#5 0.3s f5 0.3s';
+  CHOIR.jingle = [
+    mergeSync(
+      holdPart(SONGS.jingle, JINGLE_VOCAL_2, [0], 0, true),
+      holdPart(SONGS.jingle, JINGLE_VOCAL_2_SUB, [0], 0, true)
+    )
+  ];
+  CHOIR_SONGS.push('jingle');
 
   function splitSyllable(run){
     let i = 0;
@@ -3928,6 +3938,7 @@ const RICA_B64 = {
   };
   SONG_TITLES.bellsound = '벨소리';
   SONG_TITLES.xmas = 'We Wish You a Merry Christmas';
+  SONG_TITLES.jingle = 'Jingle Bells';
   const BELL_FILES = ['bell.wav', 'bell_type_2.mp3'];
   const BELL_HZ = [670, 572];
   const PREVIEW_WAVES = ['sine', 'triangle', 'square', 'sawtooth'];
@@ -3935,6 +3946,7 @@ const RICA_B64 = {
   const TONE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js';
   const MIDI_PROGRAMS = [11, 10, 0, 81];
   const XMAS_PROGRAMS = [10, 56, 56, 56];
+  const JINGLE_PROGRAMS = [10, 10, 10, 10];
 
   function songTempo(){
     const sp = parseInt($('speedPct').value, 10);
@@ -4236,7 +4248,7 @@ const RICA_B64 = {
     const key = songKey();
     if (!key) return;
     const title = SONG_TITLES[key] || key;
-    const bytes = midiFile(songVoices(), title, key === 'xmas' ? XMAS_PROGRAMS : MIDI_PROGRAMS);
+    const bytes = midiFile(songVoices(), title, key === 'xmas' ? XMAS_PROGRAMS : key === 'jingle' ? JINGLE_PROGRAMS : MIDI_PROGRAMS);
     const url = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}));
     const a = document.createElement('a');
     a.href = url;
