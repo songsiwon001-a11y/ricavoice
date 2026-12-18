@@ -572,13 +572,13 @@ const RICA_B64 = {
     let latin = '', hangul = '';
     const flushLatin = () => {
       if (latin){
-        out.push(...enWordUnits(latin.toLowerCase(), true), {gap: true});
+        out.push({word: latin.toLowerCase(), lat: true}, ...enWordUnits(latin.toLowerCase(), true).map(u => Object.assign({}, u)), {gap: true});
         latin = '';
       }
     };
     const flushHangul = () => {
       if (hangul){
-        out.push(...enWordUnits(hangul, false), {gap: true});
+        out.push({word: hangul, lat: false}, ...enWordUnits(hangul, false).map(u => Object.assign({}, u)), {gap: true});
         hangul = '';
       }
     };
@@ -593,11 +593,109 @@ const RICA_B64 = {
       } else {
         flushLatin();
         flushHangul();
+        if (',;:'.includes(ch)) out.push({m: ','});
+        else if (ch === '?') out.push({m: '?'});
+        else if (ch === '!') out.push({m: '!'});
+        else if ('.\n'.includes(ch)) out.push({m: '.'});
       }
     }
     flushLatin();
     flushHangul();
     return out;
+  }
+
+  const EN_FUNC = new Set('a an the of to and in on at is are was were be been am it its i you he she we they me him her us them my your his our their for from with by as but or nor so if than then not no can could will would shall should may might must do does did has have had'.split(' '));
+  const EN_STRESS2 = {about: 1, again: 1, around: 1, away: 1, ago: 1, alone: 1, along: 1, across: 1, among: 1, today: 1, tonight: 1, tomorrow: 1, hello: 1, begin: 1, believe: 1, because: 1, before: 1, between: 1, behind: 1, below: 1, beside: 1, become: 1, remember: 1, together: 1, receive: 1, return: 1, support: 1, example: 1, allow: 1, enjoy: 1, explain: 1, expect: 1, decide: 1, forget: 1, machine: 1, police: 1, guitar: 1, banana: 1, potato: 1, computer: 1, important: 1, adventure: 1};
+
+  function enStressIndex(word, n, lat){
+    if (n === 0) return -1;
+    if (!lat) return 0;
+    if (EN_FUNC.has(word)) return -1;
+    if (n === 1) return 0;
+    if (EN_STRESS2[word] !== undefined) return Math.min(EN_STRESS2[word], n - 1);
+    let idx = 0;
+    if (/(tion|sion|cian|tian)s?$/.test(word)) idx = n - 3;
+    else if (/(ity|ities|ical|ically|ious|eous|ial|ian|ual)$/.test(word)) idx = n - 3;
+    else if (/(ic|ics)$/.test(word)) idx = n - 2;
+    else if (n >= 5) idx = n - 3;
+    return Math.max(0, Math.min(n - 1, idx));
+  }
+
+  function enProsody(units){
+    let words = [];
+    const finish = type => {
+      const all = [];
+      words.forEach((w, wi) => {
+        const n = w.nuc.length;
+        const st = enStressIndex(w.word, n, w.lat);
+        const sec = n >= 4 && st >= 0 ? (st - 2 >= 0 ? st - 2 : (st + 2 < n ? st + 2 : -1)) : -1;
+        w.nuc.forEach((u, k) => {
+          u.sl = k === st ? 1 : k === sec ? 0.5 : 0;
+          u.fw = st < 0 && w.lat;
+          u.wi = wi;
+          all.push(u);
+        });
+      });
+      const m = all.length;
+      let nuclear = -1;
+      all.forEach((u, i) => { if (u.sl === 1) nuclear = i; });
+      all.forEach((u, i) => {
+        const p = m > 1 ? i / (m - 1) : 0;
+        const center = 285 - 70 * p;
+        const wander = 1 + 0.04 * Math.sin(u.wi * 1.4 + 0.8);
+        let a = 1, b = 0.94, dm = 0.9, amp = 0.9;
+        if (u.sl === 1){ a = 0.97; b = 1.16; dm = 1.35; amp = 1; }
+        else if (u.sl === 0.5){ a = 0.98; b = 1.07; dm = 1.1; amp = 0.95; }
+        else if (u.fw){ a = 0.93; b = 0.9; dm = 0.75; amp = 0.8; }
+        if (i === nuclear){ a = 1.02; b = 1.3; dm *= 1.2; }
+        else if (nuclear >= 0 && i > nuclear){ a = 0.9; b = 0.82; }
+        if (i === m - 1){
+          dm *= 1.35;
+          if (type === '?'){ a = 1; b = 1.45; }
+          else if (type === ','){ a = 1; b = 1.12; }
+          else if (type === '!'){ a = 1.12; b = 0.9; }
+          else if (i === nuclear){ a = 1.12; b = 0.8; }
+          else { a = 0.95; b = 0.8; }
+        }
+        u.h0 = Math.min(420, Math.max(150, center * wander * a));
+        u.h1 = Math.min(430, Math.max(140, center * wander * b));
+        u.d = (u.d || 0.12) * dm;
+        u.amp = amp;
+      });
+      words.forEach(w => {
+        let last = 260;
+        w.units.forEach((u, k) => {
+          if (u.h0 !== undefined){
+            last = u.h1;
+            return;
+          }
+          if (!u.g) return;
+          let nx = null;
+          for (let j = k + 1; j < w.units.length; j++){
+            if (w.units[j].h0 !== undefined){ nx = w.units[j]; break; }
+          }
+          const h = nx ? nx.h0 : last;
+          u.h0 = h;
+          u.h1 = h;
+        });
+      });
+      words = [];
+    };
+    let cur = null;
+    units.forEach(u => {
+      if (u.word !== undefined){
+        cur = {word: u.word, lat: u.lat, units: [], nuc: []};
+        words.push(cur);
+      } else if (u.m){
+        finish(u.m);
+        cur = null;
+      } else if (cur && !u.gap){
+        cur.units.push(u);
+        if (u.g && (u.d || 0.12) >= 0.1) cur.nuc.push(u);
+      }
+    });
+    finish('.');
+    return units;
   }
 
   function enFade(seg, sr){
@@ -612,7 +710,12 @@ const RICA_B64 = {
   function enSynth(text, sr){
     const srcOf = k => (k.startsWith('EN_') ? (raw8[k] || raw[k]) : raw[k]);
     const chunks = [];
-    enUnitsOf(text).forEach(u => {
+    enProsody(enUnitsOf(text)).forEach(u => {
+      if (u.word !== undefined) return;
+      if (u.m){
+        chunks.push(new Float32Array(Math.round((u.m === ',' ? 0.18 : 0.3) * sr)));
+        return;
+      }
       if (u.gap){
         chunks.push(new Float32Array(Math.round(0.08 * sr)));
         return;
@@ -621,13 +724,24 @@ const RICA_B64 = {
       if (!src || !src.length) return;
       let seg;
       if (u.g){
-        const P = Math.max(2, Math.round(sr / (u.hz || 260)));
+        const hz0 = u.h0 || u.hz || 260, hz1 = u.h1 || hz0;
+        const Pref = Math.max(2, Math.round(sr / 260));
+        const mid = Math.max(0, Math.floor(src.length / 2 - Pref / 2));
+        const ref = new Float32Array(Pref);
+        for (let i = 0; i < Pref; i++) ref[i] = src[Math.min(src.length - 1, mid + i)];
         const N = Math.round((u.d || 0.12) * sr);
-        const mid = Math.max(0, Math.floor(src.length / 2 - P / 2));
-        const per = new Float32Array(P);
-        for (let i = 0; i < P; i++) per[i] = src[Math.min(src.length - 1, mid + i)];
         seg = new Float32Array(N);
-        for (let i = 0; i < N; i++) seg[i] = per[i % P];
+        let pos = 0;
+        while (pos < N){
+          const P = Math.max(2, Math.round(sr / (hz0 + (hz1 - hz0) * pos / N)));
+          for (let k = 0; k < P && pos + k < N; k++){
+            const x = k / P * Pref;
+            const i0 = Math.floor(x), fr = x - i0;
+            seg[pos + k] = ref[i0 % Pref] * (1 - fr) + ref[(i0 + 1) % Pref] * fr;
+          }
+          pos += P;
+        }
+        if (u.amp) for (let i = 0; i < N; i++) seg[i] *= u.amp;
       } else {
         seg = Float32Array.from(src.length > 0.25 * sr ? src.subarray(0, Math.round(0.25 * sr)) : src);
       }
@@ -2500,7 +2614,7 @@ const RICA_B64 = {
 
   const SONGS = {
     twinkle: parseSong('c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 g4 0.5 g4 0.5 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 1 c4 0.5 c4 0.5 g4 0.5 g4 0.5 a4 0.5 a4 0.5 g4 1 f4 0.5 f4 0.5 e4 0.5 e4 0.5 d4 0.5 d4 0.5 c4 1'),
-    airplane: parseSong('e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 d4 0.6 e4 0.3 g4 0.3 g4 0.6 e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 e4 0.3 d4 0.3 c4 2'),
+    airplane: parseSong('e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 d4 0.6 e4 0.3 g4 0.3 g4 0.6 e4 0.3 d4 0.3 c4 0.3 d4 0.3 e4 0.3 e4 0.3 e4 0.6 d4 0.3 d4 0.3 e4 0.3 d4 0.3 c4 1.2s'),
     kkutu: parseSong('f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s a#4 0.15s a4 0.15s g4 0.9s f4 0.3s d#4 0.6s 0.3s silent d#4 0.3s d4 0.3s d#4 0.3s d4 0.3s c4 0.3s a#3 0.6s f4 0.6s c4 0.6s a4 0.3s g4 0.3s f4 0.3s g4 0.3s f4 0.3s d#4 0.3s d4 0.3s c#4 0.3s d4 0.3s d#4 0.3s d4 0.6s a#3 0.3s a#3 0.3s f#4 0.9s f4 0.3s d#4 0.6s a#4 0.3s c5 0.3s d5 0.3s c#5 0.3s d5 0.3s d#5 0.3s d5 0.6s a#4 0.3s b4 0.3s c5 0.6s g4 0.3s d5 0.3s c5 0.3s a#4 0.3s a4 0.3s g5 0.3s f5 2.1s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.3s d#5 0.15s d5 0.15s c5 0.3s d#5 0.3s d5 0.15s a#4 0.15s a#5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s g5 0.15s f5 0.15s e5 0.3s g5 0.3s f5 0.9s f4 0.15s g4 0.15s a#4 0.3s f4 0.3s a#4 0.3s d5 0.3s c5 0.3s f4 0.15s a4 0.15s c5 0.3s d#5 0.3s d5 0.3s g4 0.15s a#4 0.15s d#5 0.15s d5 0.15s c5 0.15s a#4 0.15s f5 0.9s d5 0.15s f5 0.15s g5 0.15s d#5 0.15s g5 0.15s a5 0.15s a#5 0.3s g5 0.3s f5 0.15s e5 0.15s f5 0.15s g5 0.15s f5 0.3s d5 0.3s c5 0.15s g4 0.15s f5 0.15s g5 0.15s f5 0.3s c5 0.3s a#4 0.9s').concat(parseSong('a#4 0.15s a4 0.15s g4 0.2s d#4 0.2s g4 0.2s a4 0.2s a#4 0.4s g4 0.4s f4 0.2s e4 0.2s f4 0.2s g4 0.2s f4 0.4s d4 0.4s c4 0.2s g3 0.2s f4 0.2s g4 0.2s f4 0.4s c4 0.4s a#3 0.4s f2 0.4s a#2 0.4s').map(n => ({f: n.f, d: n.d, mute: true}))),
     chiikawa: parseSong('d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 0.8s d4 0.4s c5 0.8s a4 0.4s b4 0.8s g4 0.4s a4 0.8s a4 0.2s c5 0.2s b4 1.6s a4 0.2s a4 0.2s a4 0.4s f4 0.4s g4 0.2s g4 0.2s a4 0.4s a#4 0.4s c5 0.4s c5 0.4s d#5 0.4s d5 1.2s a#4 0.1s a#4 0.1s a#4 0.1s a#4 0.1s c5 0.2s c5 0.1s d5 0.8s 1s silent f4 0.8s f4 0.8s e4 0.8s f4 1.6s'),
     daisy: parseSong('g4 0.9s e4 0.9s c4 0.9s g3 0.9s a3 0.3s b3 0.3s c4 0.3s a3 0.6s c4 0.3 g3 1.8s d4 0.9s g4 0.9s e4 0.9s c4 0.9s a3 0.3s b3 0.3s c4 0.3s d4 0.6s e4 0.3s d4 1.5s e4 0.3s f4 0.3s e4 0.3s d4 0.3s g4 0.6s e4 0.3s d4 0.3s c4 1.2s d4 0.3s e4 0.6s c4 0.3s a3 0.6s c4 0.3s a3 0.3s g3 1.2s g3 0.3s c4 0.6s e4 0.3s d4 0.6s g3 0.3 c4 0.6s e4 0.3s d4 0.3s e4 0.3s f4 0.3s g4 0.3s e4 0.3s c4 0.3s d4 0.6s g3 0.3s c4 1.8s')
