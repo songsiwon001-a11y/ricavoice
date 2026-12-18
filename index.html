@@ -96,7 +96,7 @@
     <div id="settings" class="settings" style="display:none">
       <div class="switchrow" id="multiRow" style="display:none">
         <span>멀티링궐 음성</span>
-        <label class="switch"><input type="checkbox" id="multi"><span class="slider"></span></label>
+        <label class="switch"><input type="checkbox" id="multi" checked><span class="slider"></span></label>
       </div>
       <div class="switchrow" id="punctRow">
         <span>구두점 발음</span>
@@ -379,7 +379,7 @@ const RICA_B64 = {
     'auto': '자동 음색은 가장 높은 음을 벨이, 그보다 낮은 음을 오르간이 연주합니다. We Wish You a Merry Christmas는 보컬 1을 벨이, 보컬 2와 3을 오르간이 연주합니다.',
     'organ': '오르간 음색은 오르간 소리를 냅니다.',
     'bell': '벨 음색은 다양한 벨소리를 낼 수 있습니다.',
-    '2.2': 'rica2.2는 멀티링궐을 지원합니다. 아직 한국어 및 영어만 온전하게 읽습니다.(아직 리카 플러스에서만 지원)',
+    '2.2': 'rica2.2는 멀티링궐을 지원합니다. 멀티링궐 음성을 켜면 한글은 한국어로, 영어는 영어로 문장 안에서 알아서 나눠 합성합니다. 아직 한국어 및 영어만 온전하게 읽습니다.(아직 리카 플러스에서만 지원)',
     '2.1': 'rica2.1은 쌍자음을 발음할 수 있으며 더 자연스럽게 말할 수 있습니다.',
     '2.0': 'rica2.0은 보다 다양한 음성 종류와 노래를 지원합니다.',
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
@@ -462,11 +462,11 @@ const RICA_B64 = {
 
   function ensureEnglish(){
     if (!enPromise){
-      enPromise = Promise.all(EN_NAMES.map(async n => {
+      enPromise = Promise.all([...EN_NAMES.map(async n => {
         const buf = await loadWav('en/' + n + '.wav');
         if (EN_VOWELS.includes(n)) raw8['EN_' + n] = buf;
         else raw['EN_' + n] = buf;
-      })).then(() => true, () => {
+      }), ensureSpecial().catch(() => false)]).then(() => true, () => {
         enPromise = null;
         return false;
       });
@@ -662,21 +662,34 @@ const RICA_B64 = {
         u.d = (u.d || 0.12) * dm;
         u.amp = amp;
       });
-      words.forEach(w => {
-        let last = 260;
+      words.forEach((w, wi) => {
+        let run = 0, last = null;
         w.units.forEach((u, k) => {
           if (u.h0 !== undefined){
             last = u.h1;
+            run = 0;
             return;
           }
-          if (!u.g) return;
+          if (!u.g){
+            run = 0;
+            return;
+          }
           let nx = null;
           for (let j = k + 1; j < w.units.length; j++){
             if (w.units[j].h0 !== undefined){ nx = w.units[j]; break; }
           }
-          const h = nx ? nx.h0 : last;
-          u.h0 = h;
-          u.h1 = h;
+          let h;
+          if (nx) h = nx.h0;
+          else if (last !== null) h = last;
+          else {
+            const p = words.length > 1 ? wi / (words.length - 1) : 0;
+            h = (285 - 70 * p) * (1 + 0.04 * Math.sin(wi * 1.4 + 0.8));
+          }
+          const f0 = nx ? 1 : Math.max(0.8, 1 - 0.012 * run);
+          const f1 = nx ? 1 : Math.max(0.8, 1 - 0.012 * (run + 1));
+          u.h0 = h * f0 * (1 + 0.05 * Math.sin(0.9 * run));
+          u.h1 = h * f1 * (1 + 0.05 * Math.sin(0.9 * (run + 1)));
+          run++;
         });
       });
       words = [];
@@ -708,7 +721,7 @@ const RICA_B64 = {
   }
 
   function enSynth(text, sr){
-    const srcOf = k => (k.startsWith('EN_') ? (raw8[k] || raw[k]) : raw[k]);
+    const srcOf = k => (k.startsWith('EN_') || VOWELS.has(k) ? (raw8[k] || raw[k]) : raw[k]);
     const chunks = [];
     enProsody(enUnitsOf(text)).forEach(u => {
       if (u.word !== undefined) return;
@@ -957,7 +970,7 @@ const RICA_B64 = {
     $('text').style.display = organ || bell ? 'none' : '';
     const canMake = (ver >= 1.9 && !!sk) || music || organ || bell;
     $('makeMusic').style.display = canMake ? 'block' : 'none';
-    $('langRow').style.display = model.value === '2.2' ? '' : 'none';
+    $('langRow').style.display = model.value === '2.2' && !$('multi').checked ? '' : 'none';
     $('multiRow').style.display = model.value === '2.2' ? '' : 'none';
     if (!canMake) $('maker').style.display = 'none';
     const songList = (organ ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['xmas', 'We Wish You a Merry Christmas'], ['jingle', '징글벨']]) : bell ? SONG_LIST.concat([['kkutu', '끄투엔딩'], ['bellsound', '벨소리'], ['xmas', 'We Wish You a Merry Christmas'], ['jingle', '징글벨']]) : SONG_LIST).concat(userSongList());
@@ -1004,6 +1017,7 @@ const RICA_B64 = {
     if (model.value === 'music' || isSrjs()) settings.style.display = 'block';
     if (infoBox.style.display !== 'none') showInfo();
   });
+  $('multi').addEventListener('change', syncModel);
   timbre.addEventListener('change', () => {
     if (isOrgan()) $('choir').checked = false;
     syncModel();
@@ -3394,7 +3408,7 @@ const RICA_B64 = {
   });
 
   gen.addEventListener('click', async () => {
-    if (model.value === 'device' || model.value === 'quick' || isSrjs() || songKey() || englishMode()) return;
+    if (model.value === 'device' || model.value === 'quick' || isSrjs() || songKey() || englishMode() || mixedMode()) return;
     if (failed) return;
     const isDemo = demoRun;
     const ver = parseFloat(model.value);
@@ -3493,6 +3507,138 @@ const RICA_B64 = {
     msg.textContent = '';
     gen.disabled = false;
     deliver(blob, isDemo);
+  });
+
+
+  function mixedMode(){
+    return model.value === '2.2' && $('multi').checked;
+  }
+
+  function splitScripts(text){
+    const parts = [];
+    const re = /[A-Za-z]+(?:[ '’\-,.!?;:]+[A-Za-z]+)*[.!?,;:]*/g;
+    let last = 0, m;
+    while ((m = re.exec(text)) !== null){
+      if (m.index > last) parts.push({ko: true, t: text.slice(last, m.index)});
+      parts.push({ko: false, t: m[0]});
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push({ko: true, t: text.slice(last)});
+    return parts.map(p => ({ko: p.ko, t: p.t.trim()})).filter(p => p.t);
+  }
+
+  async function koreanSegment(text){
+    const ver = parseFloat(model.value);
+    const punctOn = $('punct').checked;
+    const mode = ver >= 1.3 ? speed.value : 'normal';
+    const bleep = ver >= 1.4 && $('prof').checked;
+    const gather = ver >= 1.6 && $('gather').checked;
+    const voice = ver >= 1.8 ? $('voice').value : 'normal';
+    const natural = voice === 'natural';
+    const base = buildQueue(text, ver, punctOn, bleep, gather, true);
+    let cRep = 1, vRep = 1, rate = 1;
+    if (ver >= 1.8){
+      const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
+      if (pct < 50){
+        const step = 50 - pct;
+        cRep = 1 + Math.ceil(step / 2);
+        vRep = 1 + Math.floor(step / 2);
+      } else if (pct > 50){
+        rate = 1 + (pct - 50) * 3 / 50;
+      }
+    }
+    const q = ver >= 1.8 ? repeatPieces(base, cRep, vRep, natural) : applySpeed(base, mode, natural);
+    if (!q.some(i => typeof i === 'string' || (i && i.v))) return new Float32Array(0);
+    await loading;
+    if (failed) return null;
+    await beepLoading;
+    await prepareBells();
+    if (q.includes('BEEP') && !raw.BEEP) return null;
+    if (ver >= 2.1 && !(await ensureTense())) return null;
+    if (voice === 'geun' && !(await ensureGeun())) return null;
+    if (voice !== 'normal' && voice !== 'geun' && !(await ensureSpecial())) return null;
+    const sr = ctx.sampleRate;
+    const level = Math.min(1, Math.max(0, (parseFloat($('pitch').value) || 0) / 100));
+    const pn = parseInt($('pitch').value, 10);
+    const semis = ver >= 1.8 && (voice === 'normal' || voice === 'geun') ? ((Number.isNaN(pn) ? 50 : pn) - 50) / 100 * 12 * Math.log2(L_MAX / L_MIN) : 0;
+    const keep = rate > 1.001 ? 1 / rate : 1;
+    if (natural && ver >= 2.1){
+      await ensureBreath();
+      await ensureGasp();
+    }
+    const qMode = natural && $('pq').value === 'quick';
+    if (qMode && !(await ensureQuick())) return null;
+    const humanOn = ver >= 2.1 && $('humanLike').checked;
+    const preMark = natural && ver >= 2.1 && !qMode && $('humanLike').checked;
+    const qh = preMark ? repeatVowels(phraseMarks(base, sr, keep, true), vRep) : q;
+    return qMode ? renderQuick(base, sr, {plain: false, ver, human: humanOn, ramp: ver >= 2.1, level, smooth: !$('autotune').checked}) : natural ? (ver >= 2.1 ? mergeHuman(qh, sr, level, keep, true, !$('autotune').checked, $('humanLike').checked, preMark) : mergeNatural(q, sr, level, keep, false)) : merge(q, sr, voice === 'whisper', keep, semis, voice === 'geun', ver >= 2.1);
+  }
+
+  gen.addEventListener('click', async () => {
+    if (!mixedMode() || songKey() || failed) return;
+    const isDemo = demoRun;
+    const text = $('text').value.trim();
+    if (!text) return;
+    const parts = splitScripts(text).filter(p => !p.ko || /[\uAC00-\uD7A3\u3131-\u318E0-9]/.test(p.t));
+    if (!parts.length) return;
+    gen.disabled = true;
+    if (!isDemo){
+      result.style.display = 'none';
+      player.pause();
+    }
+    msg.className = '';
+    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    const fail = () => {
+      msg.className = 'err';
+      msg.textContent = ERR;
+      gen.disabled = false;
+    };
+    await loading;
+    if (failed) return;
+    if (parts.some(p => !p.ko) && !(await ensureEnglish())){
+      fail();
+      return;
+    }
+    await new Promise(r => setTimeout(r, 500));
+    const sr = ctx.sampleRate;
+    const segs = [];
+    for (const p of parts){
+      const smp = p.ko ? await koreanSegment(p.t) : enSynth(p.t, sr);
+      if (!smp){
+        fail();
+        return;
+      }
+      segs.push({en: !p.ko, smp});
+    }
+    const rms = a => {
+      let sum = 0, cnt = 0;
+      for (let i = 0; i < a.length; i++){
+        if (Math.abs(a[i]) > 0.001){ sum += a[i] * a[i]; cnt++; }
+      }
+      return cnt ? Math.sqrt(sum / cnt) : 0;
+    };
+    const koRms = segs.filter(x => !x.en).map(x => rms(x.smp)).filter(v => v > 0);
+    const ko = koRms.length ? koRms.reduce((a, b) => a + b, 0) / koRms.length : 0;
+    segs.forEach(x => {
+      if (!x.en || ko <= 0) return;
+      const e = rms(x.smp);
+      if (e <= 0) return;
+      const g = Math.min(2.5, Math.max(0.4, ko / e));
+      for (let i = 0; i < x.smp.length; i++) x.smp[i] *= g;
+    });
+    const gap = Math.round(0.1 * sr);
+    const total = segs.reduce((a, x) => a + x.smp.length, 0) + gap * Math.max(0, segs.length - 1);
+    const out = new Float32Array(total);
+    let pos = 0, peak = 0;
+    segs.forEach((x, i) => {
+      out.set(x.smp, pos);
+      pos += x.smp.length + (i < segs.length - 1 ? gap : 0);
+    });
+    for (let i = 0; i < total; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 0.98) for (let i = 0; i < total; i++) out[i] *= 0.98 / peak;
+    msg.textContent = '';
+    gen.disabled = false;
+    deliver(encodeWav(out, sr), isDemo);
   });
 
 
