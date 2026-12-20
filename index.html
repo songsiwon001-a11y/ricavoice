@@ -87,6 +87,7 @@
         <option value="1.3">rica1.3</option>
         <option value="1.2">rica1.2</option>
         <option value="1.1">rica1.1</option>
+        <option value="1.0">rica1.0</option>
         <option value="device">기기 내장 tts</option>
       </select>
       <button id="info" class="info" type="button">모델 설명</button>
@@ -385,7 +386,8 @@ const RICA_B64 = {
     '1.9': 'rica 1.9는 음성 종류에서 노래를 골라 원하는 멜로디로 노래를 부를 수 있습니다.',
     'music': '원하는 멜로디로 노래를 부를 수 있습니다.',
     'device': '기기에 내장된 음성 엔진을 사용합니다. 음성 설정은 기기 설정에서 하실 수 있습니다.',
-    '1.1': 'srjs가 만든 최초로 한국어 텍스트를 발음할 수 있는 음성 합성 모델입니다. 아직 영어, 숫자 등 기호는 발음하지 못합니다.(rica1은 rice timer 맞춤형 숫자 읽기 ai)',
+    '1.1': 'srjs가 만든 최초로 한국어 텍스트를 발음할 수 있는 음성 합성 모델입니다. 아직 영어, 숫자 등 기호는 발음하지 못합니다.',
+    '1.0': 'rica1.0은 rice timer 앱에 맞춰 만들어진 시간 읽기용 모델로, 숫자만 발음할 수 있습니다.',
     '1.2': 'rica 1.2는 처음으로 영문 및 숫자 발음을 지원합니다.',
     '1.3': 'rica 1.3은 구두점을 읽을 수 있으며, 다양한 속도로 말할 수 있습니다.',
     '1.4': '욕설을 자동으로 보고 삐처리할 수 있습니다.',
@@ -1023,7 +1025,7 @@ const RICA_B64 = {
     document.querySelector('#choirRow span').textContent = organ ? '오르간 외 음성' : '리카 합창단';
     if (!hasSettings) settings.style.display = 'none';
     if (failed){
-      const dev = model.value === 'device';
+      const dev = model.value === 'device' || model.value === '1.0';
       gen.disabled = !dev;
       msg.className = dev ? '' : 'err';
       msg.textContent = dev ? '' : ERR;
@@ -3428,8 +3430,80 @@ const RICA_B64 = {
     speechSynthesis.speak(u);
   });
 
+  // rica1.0: rice timer 시간 읽기 방식(숫자 mp3 조합)을 옮긴 숫자 읽기
+  const R10_UNITS = ['', '10000', '100000000', '1000000000000', '10000000000000000'];
+  const R10_NAMES = ['1000', '100', '10'];
+  const R10_MAX_DIGITS = 20;
+  let r10Queue = [];
+  let r10Audio = null;
+
+  function r10Tokens(numStr){
+    const s = numStr.replace(/^0+(?=\d)/, '');
+    if (s === '0') return ['0'];
+    // 99999999999999999999 초과: 자릿수를 하나씩 읽고, 0은 0.mp3 을 0 개수만큼 반복
+    if (s.length > R10_MAX_DIGITS) return s.split('');
+    const groups = [];
+    for (let end = s.length; end > 0; end -= 4) groups.push(s.slice(Math.max(0, end - 4), end));
+    const toks = [];
+    for (let k = groups.length - 1; k >= 0; k--){
+      const g = parseInt(groups[k], 10);
+      if (g === 0) continue;
+      if (k > 0 && g === 1){ toks.push(R10_UNITS[k]); continue; }
+      const d = groups[k].padStart(4, '0').split('').map(Number);
+      for (let i = 0; i < 3; i++){
+        if (d[i] > 1) toks.push(String(d[i]));
+        if (d[i] > 0) toks.push(R10_NAMES[i]);
+      }
+      if (d[3] > 0) toks.push(String(d[3]));
+      if (k > 0) toks.push(R10_UNITS[k]);
+    }
+    return toks;
+  }
+
+  function r10Stop(){
+    r10Queue = [];
+    if (r10Audio){
+      r10Audio.onended = null;
+      r10Audio.onerror = null;
+      r10Audio.pause();
+      r10Audio = null;
+    }
+  }
+
+  function r10Next(){
+    if (!r10Queue.length){
+      r10Audio = null;
+      msg.textContent = '';
+      return;
+    }
+    const a = new Audio(r10Queue.shift() + '.mp3');
+    r10Audio = a;
+    a.onended = r10Next;
+    a.onerror = r10Next;
+    a.play().catch(() => {});
+  }
+
+  gen.addEventListener('click', () => {
+    if (model.value !== '1.0' || demoRun) return;
+    const t = $('text').value.trim();
+    if (!t) return;
+    result.style.display = 'none';
+    player.pause();
+    r10Stop();
+    if (!/^\d+$/.test(t)){
+      msg.className = 'err';
+      msg.textContent = '숫자만 입력할 수 있어요.';
+      new Audio('숫자가 아님.mp3').play().catch(() => {});
+      return;
+    }
+    msg.className = '';
+    msg.textContent = 'rica가 숫자를 읽고 있어요.';
+    r10Queue = r10Tokens(t);
+    r10Next();
+  });
+
   gen.addEventListener('click', async () => {
-    if (model.value === 'device' || model.value === 'quick' || isSrjs() || songKey() || englishMode() || mixedMode()) return;
+    if (model.value === 'device' || model.value === '1.0' || model.value === 'quick' || isSrjs() || songKey() || englishMode() || mixedMode()) return;
     if (failed) return;
     const isDemo = demoRun;
     const ver = parseFloat(model.value);
