@@ -720,33 +720,51 @@ const RICA_B64 = {
     }
   }
 
+  function enSettings(){
+    const voice = $('voice').value;
+    const pct = Math.min(100, Math.max(0, parseInt($('speedPct').value, 10) || 0));
+    let cRep = 1, vRep = 1, rate = 1;
+    if (pct < 50){
+      const step = 50 - pct;
+      cRep = 1 + Math.ceil(step / 2);
+      vRep = 1 + Math.floor(step / 2);
+    } else if (pct > 50){
+      rate = 1 + (pct - 50) * 3 / 50;
+    }
+    const level = Math.min(1, Math.max(0, (parseFloat($('pitch').value) || 0) / 100));
+    const shift = voice === 'whisper' ? 1 : Math.pow(2, (level - (voice === 'natural' ? 0.3 : 0.5)) * Math.log2(L_MAX / L_MIN));
+    return {cRep, vRep, keep: rate > 1.001 ? 1 / rate : 1, shift};
+  }
+
   function enSynth(text, sr){
     const srcOf = k => (k.startsWith('EN_') || VOWELS.has(k) ? (raw8[k] || raw[k]) : raw[k]);
+    const st = enSettings();
+    const lo = L_MIN * sr, hi = L_MAX * sr;
     const chunks = [];
     enProsody(enUnitsOf(text)).forEach(u => {
       if (u.word !== undefined) return;
       if (u.m){
-        chunks.push(new Float32Array(Math.round((u.m === ',' ? 0.18 : 0.3) * sr)));
+        chunks.push(new Float32Array(Math.round((u.m === ',' ? 0.18 : 0.3) * st.keep * sr)));
         return;
       }
       if (u.gap){
-        chunks.push(new Float32Array(Math.round(0.08 * sr)));
+        chunks.push(new Float32Array(Math.round(0.08 * st.keep * sr)));
         return;
       }
       const src = srcOf(u.k);
       if (!src || !src.length) return;
-      let seg;
       if (u.g){
-        const hz0 = u.h0 || u.hz || 260, hz1 = u.h1 || hz0;
+        const hz0 = (u.h0 || u.hz || 260) * st.shift;
+        const hz1 = u.h1 ? u.h1 * st.shift : hz0;
         const Pref = Math.max(2, Math.round(sr / 260));
         const mid = Math.max(0, Math.floor(src.length / 2 - Pref / 2));
         const ref = new Float32Array(Pref);
         for (let i = 0; i < Pref; i++) ref[i] = src[Math.min(src.length - 1, mid + i)];
-        const N = Math.round((u.d || 0.12) * sr);
-        seg = new Float32Array(N);
+        const N = Math.max(2, Math.round((u.d || 0.12) * (u.sl !== undefined ? st.vRep : st.cRep) * st.keep * sr));
+        const seg = new Float32Array(N);
         let pos = 0;
         while (pos < N){
-          const P = Math.max(2, Math.round(sr / (hz0 + (hz1 - hz0) * pos / N)));
+          const P = Math.max(2, Math.round(Math.min(hi, Math.max(lo, sr / (hz0 + (hz1 - hz0) * pos / N)))));
           for (let k = 0; k < P && pos + k < N; k++){
             const x = k / P * Pref;
             const i0 = Math.floor(x), fr = x - i0;
@@ -755,11 +773,14 @@ const RICA_B64 = {
           pos += P;
         }
         if (u.amp) for (let i = 0; i < N; i++) seg[i] *= u.amp;
+        enFade(seg, sr);
+        chunks.push(seg);
       } else {
-        seg = Float32Array.from(src.length > 0.25 * sr ? src.subarray(0, Math.round(0.25 * sr)) : src);
+        let seg = Float32Array.from(src.length > 0.25 * sr ? src.subarray(0, Math.round(0.25 * sr)) : src);
+        if (st.keep < 1) seg = seg.slice(0, Math.min(seg.length, Math.max(Math.min(seg.length, 1024), Math.round(seg.length * st.keep))));
+        enFade(seg, sr);
+        for (let r = 0; r < st.cRep; r++) chunks.push(r ? seg.slice() : seg);
       }
-      enFade(seg, sr);
-      chunks.push(seg);
     });
     const total = chunks.reduce((a, c) => a + c.length, 0);
     const out = new Float32Array(total);
