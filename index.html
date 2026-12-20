@@ -236,7 +236,25 @@
         </div>
         <canvas id="wave"></canvas>
       </div>
-      <a id="dl" class="btn sec" download="rica-voice.wav">wav 저장</a>
+      <div class="field" style="display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:10px">
+        <select id="saveFmt" aria-label="파일 형식">
+          <option value="wav" selected>wav</option>
+          <option value="mp3">mp3</option>
+          <option value="m4a">m4a</option>
+          <option value="wma">wma</option>
+          <option value="ogg">ogg</option>
+          <option value="aac">aac</option>
+          <option value="mp4">mp4</option>
+          <option value="mov">mov</option>
+          <option value="avi">avi</option>
+          <option value="webm">webm</option>
+        </select>
+        <a id="dl" class="btn sec" download="rica-voice.wav">wav 저장</a>
+      </div>
+      <div id="subRow" class="field" style="display:none;margin-top:10px">
+        <p class="grp">영상에 넣을 이미지 (입력한 텍스트가 자막으로 실시간 지나갑니다)</p>
+        <input type="file" id="subImg" accept="image/*">
+      </div>
     </div>
   </div>
 </main>
@@ -366,6 +384,155 @@ const RICA_B64 = {
   const ERR = '현재 음성 합성 모델에 오류가 발생했습니다.';
 
   const $ = id => document.getElementById(id);
+const UI_EN = {
+  "Daisy Bell (고품질)": "Daisy Bell (high quality)",
+  "We Wish You a Merry Christmas (고품질)": "We Wish You a Merry Christmas (high quality)",
+  "징글벨 (고품질)": "Jingle Bell (high quality)",
+ "srjs가 만든 TTS 생성 ai인 rica! 텍스트를 입력하고 무료로 tts 음성을 합성하세요!": "srjs made this TTS AI, rica! Type text and synthesize speech for free!",
+ "모델": "Model",
+ "모델 설명": "Info",
+ "설정": "Settings",
+ "멀티링궐 음성": "Multilingual voice",
+ "구두점 발음": "Read punctuation",
+ "욕설 삐처리": "Bleep profanity",
+ "숫자 모아 읽기": "Read numbers together",
+ "음성 종류": "Voice type",
+ "리카": "rica",
+ "리카 플러스": "rica plus",
+ "소곤거림": "Whisper",
+ "음성 품질": "Voice quality",
+ "일반": "Standard",
+ "고품질": "High quality",
+ "음색": "Timbre",
+ "벨": "Bell",
+ "오르간": "Organ",
+ "자동": "Auto",
+ "노래": "Song",
+ "반짝반짝 작은별": "Twinkle Twinkle Little Star",
+ "떴다 떴다 비행기": "Mary Had a Little Lamb",
+ "치이카와 세이렌의 노래": "Chiikawa's Siren Song",
+ "노래 목소리": "Singing voice",
+ "김근육": "Kim Muscle",
+ "리카 플러스 일반": "rica plus standard",
+ "오토튠": "Autotune",
+ "더 사람처럼 말하기": "Sound more human",
+ "띄어쓰기로 음 구분": "Split notes by spaces",
+ "리카 합창단": "rica choir",
+ "음성 자동 선택": "Auto voice select",
+ "음성 고저": "Pitch",
+ "음성 속도": "Speed",
+ "매우 느림": "Very slow",
+ "느림": "Slow",
+ "보통": "Normal",
+ "빠름": "Fast",
+ "매우 빠름": "Very fast",
+ "나만의 음악 만들기": "Make my own music",
+ "피아노 롤로 만들기": "Make with piano roll",
+ "노래 이름": "Song title",
+ "▲ 위 옥타브": "▲ Octave up",
+ "▼ 아래 옥타브": "▼ Octave down",
+ "음 길이 단위": "Note length",
+ "0.1초": "0.1 s",
+ "0.2초": "0.2 s",
+ "0.3초": "0.3 s",
+ "0.5초": "0.5 s",
+ "칸을 누르면 음이 생기고, 가로로 드래그하면 길게 늘어납니다. 음을 누르면 지워집니다.": "Tap a cell to add a note. Drag sideways to make it longer. Tap a note to erase it.",
+ "지우기": "Clear",
+ "음악 만들기": "Make music",
+ "MIDI 또는 음원 파일 올리기": "Upload MIDI or audio file",
+ "닫기": "Close",
+ "텍스트를 입력하세요": "Type text here",
+ "생성": "Generate",
+ "데모 듣기": "Play demo",
+ "데모 재생 엔진": "Demo engine",
+ "노래 들어보기": "Listen to song",
+ "노래 저장하기": "Save song",
+ "재생 또는 일시정지": "Play or pause",
+ "정지": "Stop",
+ "파일 형식": "File format",
+ "영상에 넣을 이미지 (입력한 텍스트가 자막으로 실시간 지나갑니다)": "Image for video (the typed text scrolls by as subtitles in real time)",
+ "기기 내장 tts": "Built-in device TTS",
+ "끄투엔딩": "Kkutu ending",
+ "징글벨": "Jingle Bell",
+ "벨소리": "Bell sound",
+ "반짝반짝 작은별 (고품질)": "Twinkle Twinkle Little Star (high quality)",
+ "떴다 떴다 비행기 (고품질)": "Mary Had a Little Lamb (high quality)",
+ "치이카와 세이렌의 노래 (고품질)": "Chiikawa's Siren Song (high quality)",
+ "끄투엔딩 (고품질)": "Kkutu ending (high quality)",
+ "오르간 외 음성": "Voices besides organ",
+ "0.1초 ": "0.1 s ",
+ "현재 음성 합성 모델에 오류가 발생했습니다.": "An error occurred in the speech synthesis model.",
+ "rica가 음성을 합성하고 있어요.": "rica is synthesizing speech.",
+ "rica note가 음악을 만들고 있어요.": "rica note is making music.",
+ "노트를 찍어 주세요.": "Please tap in some notes.",
+ "노트를 만들지 못했어요. 다른 파일을 올려 주세요.": "Couldn't make notes. Please upload a different file.",
+ "숫자만 입력할 수 있어요.": "Only numbers can be entered.",
+ "영상에 넣을 이미지를 먼저 올려 주세요.": "Please upload an image for the video first.",
+ "영상을 녹화하고 있어요. 음성 길이만큼 걸립니다.": "Recording the video. It takes as long as the audio.",
+ "파일을 변환하고 있어요.": "Converting the file.",
+ "저장 중 오류가 났어요: ": "Error while saving: ",
+ "스크립트를 불러오지 못했습니다.": "Couldn't load the script.",
+ "변환 실패 (코드 ": "Conversion failed (code ",
+ "이미지를 읽지 못했습니다.": "Couldn't read the image.",
+ "이 브라우저는 영상 녹화를 지원하지 않습니다.": "This browser doesn't support video recording."
+};
+const DESC_EN = {
+ "quick": "Want to read long text but short on time? Try rica quick. It speaks much faster than the other rica models.",
+ "srjs": "srjs sound system plays songs with instrument sounds instead of speech. Pick bell, organ, or auto in the timbre setting.",
+ "auto": "Auto timbre plays the highest notes with bell and lower notes with organ. For We Wish You a Merry Christmas, vocal 1 is bell and vocals 2 and 3 are organ.",
+ "organ": "Organ timbre makes organ sounds.",
+ "bell": "Bell timbre can make a variety of bell sounds.",
+ "2.2": "rica2.2 supports multilingual voice. With multilingual voice on, Korean and English within a sentence are synthesized in their own languages automatically. Only Korean and English are read fully for now. (Currently only in rica plus)",
+ "2.1": "rica2.1 can pronounce double consonants and speaks more naturally.",
+ "2.0": "rica2.0 supports more voice types and songs.",
+ "1.9": "rica 1.9 lets you pick a song from the voice types and sing it to the melody you want.",
+ "music": "Sings to the melody you want.",
+ "device": "Uses the voice engine built into your device. Voice settings can be changed in your device settings.",
+ "1.1": "The first model by srjs that can pronounce Korean text. It still cannot pronounce English, numbers, or other symbols.",
+ "1.0": "rica1.0 is a time-reading model made for the rice timer app. It can only pronounce numbers.",
+ "1.2": "rica 1.2 is the first to support English and number pronunciation.",
+ "1.3": "rica 1.3 can read punctuation and speak at various speeds.",
+ "1.4": "Can automatically detect profanity and bleep it.",
+ "1.5": "Has a more powerful built-in profanity filter.",
+ "1.6": "rica 1.6 can bleep English profanity too, and can read numbers together.",
+ "1.7": "rica 1.7 fixes a bug where, even with punctuation reading turned off, unknown symbols kept being read as \"unknown character\", and can read more punctuation.",
+ "1.8": "rica 1.8 lets you pick a voice type, speak with a more natural intonation, or speak in a whispering voice."
+};
+  // ---- UI 언어: 2.2 · 멀티링궐 끄기에서 고른 언어 = 프로그램 전체 언어 ----
+  let uiLang = 'ko';
+  const uiNodeOrig = new WeakMap();
+  const uiAttrOrig = new WeakMap();
+  const hasUI = k => Object.prototype.hasOwnProperty.call(UI_EN, k);
+  function T(s){ return uiLang === 'en' && hasUI(s) ? UI_EN[s] : s; }
+  function dlLabel(){
+    const f = document.getElementById('saveFmt').value;
+    dl.textContent = uiLang === 'en' ? 'Save ' + f : f + ' 저장';
+  }
+  function applyUILang(lang){
+    uiLang = lang;
+    document.documentElement.lang = lang === 'en' ? 'en' : 'ko';
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(n => {
+      const p = n.parentNode;
+      if (!p || /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) return;
+      if (!uiNodeOrig.has(n)) uiNodeOrig.set(n, n.nodeValue);
+      const orig = uiNodeOrig.get(n);
+      const m = orig.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      n.nodeValue = lang === 'en' && hasUI(m[2]) ? m[1] + UI_EN[m[2]] + m[3] : orig;
+    });
+    document.querySelectorAll('[placeholder],[aria-label]').forEach(el => {
+      ['placeholder', 'aria-label'].forEach(a => {
+        if (!el.hasAttribute(a)) return;
+        let o = uiAttrOrig.get(el);
+        if (!o) uiAttrOrig.set(el, o = {});
+        if (!(a in o)) o[a] = el.getAttribute(a);
+        el.setAttribute(a, lang === 'en' && hasUI(o[a]) ? UI_EN[o[a]] : o[a]);
+      });
+    });
+    dlLabel();
+  }
   const msg = $('msg'), gen = $('gen'), result = $('result'), player = $('player'), dl = $('dl');
   const model = $('model'), gear = $('gear'), settings = $('settings'), speed = $('speed');
   const infoBtn = $('info'), infoBox = $('modelInfo');
@@ -396,7 +563,8 @@ const RICA_B64 = {
     '1.7': 'rica 1.7은 기존에 구두점 발음 설정을 꺼도 알 수 없는 기호가 나오면 "알 수 없는 문자"를 계속 발음하던 버그를 수정하였으며, 더 많은 구두점을 발음할 수 있습니다.',
     '1.8': 'rica 1.8은 음성 종류를 고를 수 있으며, 더 자연스러운 억양으로 말하거나 소곤거리는 목소리로 말할 수 있습니다.'
   };
-  const showInfo = () => { infoBox.textContent = isSrjs() ? DESC.srjs + ' ' + DESC[timbre.value] : (DESC[model.value] || ''); };
+  const dsc = k => (uiLang === 'en' && DESC_EN[k]) || DESC[k] || '';
+  const showInfo = () => { infoBox.textContent = isSrjs() ? dsc('srjs') + ' ' + dsc(timbre.value) : dsc(model.value); };
   infoBtn.addEventListener('click', () => {
     if (infoBox.style.display === 'none'){
       showInfo();
@@ -810,12 +978,12 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
     await loading;
     const ok = await ensureEnglish();
     if (!ok){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -972,6 +1140,7 @@ const RICA_B64 = {
     $('choirRow').style.display = sk && CHOIR_SONGS.includes(sk) ? '' : 'none';
     $('songTools').style.display = sk ? 'flex' : 'none';
     $('demoRow').style.display = sk ? '' : 'none';
+    $('demo').style.display = model.value === '1.0' ? 'none' : '';
     $('autoVoiceRow').style.display = sk && CHOIR_SONGS.includes(sk) && $('choir').checked ? '' : 'none';
     $('wordRow').style.display = sk ? '' : 'none';
     $('autoRow').style.display = ver >= 2.1 && vt === 'natural' && $('pq').value === 'hq' ? '' : 'none';
@@ -1022,13 +1191,14 @@ const RICA_B64 = {
       $('choir').checked = true;
     }
     if (organ || bell) $('songTools').style.display = sk && sk.startsWith('user') ? 'flex' : 'none';
-    document.querySelector('#choirRow span').textContent = organ ? '오르간 외 음성' : '리카 합창단';
+    document.querySelector('#choirRow span').textContent = T(organ ? '오르간 외 음성' : '리카 합창단');
     if (!hasSettings) settings.style.display = 'none';
+    applyUILang(uiLang);
     if (failed){
       const dev = model.value === 'device' || model.value === '1.0';
       gen.disabled = !dev;
       msg.className = dev ? '' : 'err';
-      msg.textContent = dev ? '' : ERR;
+      msg.textContent = dev ? '' : T(ERR);
     }
   }
   $('prof').checked = parseFloat(model.value) >= 1.7 || model.value === 'music' || model.value === 'quick';
@@ -1041,6 +1211,7 @@ const RICA_B64 = {
     if (infoBox.style.display !== 'none') showInfo();
   });
   $('multi').addEventListener('change', syncModel);
+  $('lang').addEventListener('change', () => applyUILang($('lang').value));
   timbre.addEventListener('change', () => {
     if (isOrgan()) $('choir').checked = false;
     syncModel();
@@ -3262,6 +3433,176 @@ const RICA_B64 = {
   let lastUrl = null;
   let demoRun = false;
   let demoAudio = null;
+  let lastWavBlob = null;
+
+  // ---- 저장 형식 (wav 기본, 나머지는 ffmpeg.wasm 변환 / 영상은 자막 녹화) ----
+  const saveFmt = $('saveFmt'), subRow = $('subRow'), subImg = $('subImg');
+  const SAVE_FMT = {
+    wav:  {ext: 'wav'},
+    webm: {ext: 'webm', video: true, native: true},
+    mp4:  {ext: 'mp4', video: true, args: ['-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'aac', '-b:a', '160k', '-f', 'mp4']},
+    mov:  {ext: 'mov', video: true, args: ['-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'aac', '-b:a', '160k', '-f', 'mov']},
+    avi:  {ext: 'avi', video: true, args: ['-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'libmp3lame', '-b:a', '160k', '-f', 'avi']},
+    mp3:  {ext: 'mp3', args: ['-c:a', 'libmp3lame', '-b:a', '192k', '-f', 'mp3']},
+    m4a:  {ext: 'm4a', args: ['-c:a', 'aac', '-b:a', '192k', '-f', 'ipod']},
+    wma:  {ext: 'wma', args: ['-c:a', 'wmav2', '-b:a', '192k', '-f', 'asf']},
+    ogg:  {ext: 'ogg', args: ['-c:a', 'libvorbis', '-q:a', '5', '-f', 'ogg']},
+    aac:  {ext: 'aac', args: ['-c:a', 'aac', '-b:a', '192k', '-f', 'adts']}
+  };
+  const FF_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/';
+  let ffPromise = null;
+
+  function loadScript(src){
+    return new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = src;
+      sc.onload = res;
+      sc.onerror = () => rej(new Error(T('스크립트를 불러오지 못했습니다.')));
+      document.head.appendChild(sc);
+    });
+  }
+
+  function getFFmpeg(){
+    if (!ffPromise){
+      ffPromise = (async () => {
+        await loadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js');
+        await loadScript('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js');
+        const ff = new FFmpegWASM.FFmpeg();
+        await ff.load({
+          coreURL: await FFmpegUtil.toBlobURL(FF_BASE + 'ffmpeg-core.js', 'text/javascript'),
+          wasmURL: await FFmpegUtil.toBlobURL(FF_BASE + 'ffmpeg-core.wasm', 'application/wasm')
+        });
+        return ff;
+      })().catch(e => { ffPromise = null; throw e; });
+    }
+    return ffPromise;
+  }
+
+  async function ffConvert(inBlob, inName, outName, args){
+    const ff = await getFFmpeg();
+    await ff.writeFile(inName, new Uint8Array(await inBlob.arrayBuffer()));
+    const code = await ff.exec(['-i', inName, ...args, outName]);
+    if (code !== 0) throw new Error(T('변환 실패 (코드 ') + code + ')');
+    const data = await ff.readFile(outName);
+    await ff.deleteFile(inName);
+    await ff.deleteFile(outName);
+    return new Blob([data], {type: 'application/octet-stream'});
+  }
+
+  function loadImageFile(file){
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error(T('이미지를 읽지 못했습니다.')));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  // 음성을 실시간으로 재생하면서 이미지 + 지나가는 자막을 화면에 그려 webm으로 녹화
+  async function recordSubtitleVideo(wavBlob, file, text){
+    const img = await loadImageFile(file);
+    const actx = new AC();
+    if (actx.state !== 'running') await actx.resume();
+    const buf = await actx.decodeAudioData(await wavBlob.arrayBuffer());
+    const W = 1280, H = 720, BAR = 140, SPEED = 150;
+    const subFont = 'bold 56px "Noto Sans KR", "Malgun Gothic", sans-serif';
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.font = subFont;
+    const period = g.measureText(text).width + W;
+    const s = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+    const iw = img.naturalWidth * s, ih = img.naturalHeight * s;
+
+    const dest = actx.createMediaStreamDestination();
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    src.connect(dest);
+    src.connect(actx.destination);
+
+    const mime = ['video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+    if (!mime) throw new Error(T('이 브라우저는 영상 녹화를 지원하지 않습니다.'));
+    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 4000000});
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(res => { rec.onstop = res; });
+
+    let startAt = 0;
+    const draw = () => {
+      const t = Math.max(0, actx.currentTime - startAt);
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, H);
+      g.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
+      g.fillStyle = 'rgba(0,0,0,0.6)';
+      g.fillRect(0, H - BAR, W, BAR);
+      g.font = subFont;
+      g.fillStyle = '#fff';
+      g.textBaseline = 'middle';
+      const base = W - ((t * SPEED) % period);
+      for (let x = base - period; x < W; x += period) g.fillText(text, x, H - BAR / 2);
+    };
+
+    rec.start(250);
+    draw();
+    const iv = setInterval(draw, 1000 / 30);
+    startAt = actx.currentTime;
+    src.start();
+    await new Promise(res => {
+      const guard = setTimeout(res, buf.duration * 1000 + 1500);
+      src.onended = () => { clearTimeout(guard); setTimeout(res, 300); };
+    });
+    clearInterval(iv);
+    rec.stop();
+    await stopped;
+    stream.getTracks().forEach(tr => tr.stop());
+    await actx.close();
+    return new Blob(chunks, {type: mime.split(';')[0]});
+  }
+
+  saveFmt.addEventListener('change', () => {
+    const fmt = SAVE_FMT[saveFmt.value];
+    dlLabel();
+    dl.download = 'rica-voice.' + saveFmt.value;
+    subRow.style.display = fmt.video ? '' : 'none';
+  });
+
+  dl.addEventListener('click', async e => {
+    const fmt = SAVE_FMT[saveFmt.value];
+    if (!fmt || saveFmt.value === 'wav' || !lastWavBlob) return;   // wav 는 기본 다운로드 링크 그대로
+    e.preventDefault();
+    const file = subImg.files[0];
+    if (fmt.video && !file){
+      msg.className = 'err';
+      msg.textContent = T('영상에 넣을 이미지를 먼저 올려 주세요.');
+      return;
+    }
+    const text = ($('text').value.trim() || '리카 음성').replace(/\s+/g, ' ');
+    dl.style.pointerEvents = 'none';
+    msg.className = '';
+    msg.textContent = fmt.video ? T('영상을 녹화하고 있어요. 음성 길이만큼 걸립니다.') : T('파일을 변환하고 있어요.');
+    try {
+      let out;
+      if (fmt.video){
+        const webm = await recordSubtitleVideo(lastWavBlob, file, text);
+        out = fmt.native ? webm : await ffConvert(webm, 'in.webm', 'out.' + fmt.ext, fmt.args);
+      } else {
+        out = await ffConvert(lastWavBlob, 'in.wav', 'out.' + fmt.ext, fmt.args);
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(out);
+      a.download = 'rica-voice.' + fmt.ext;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      msg.textContent = '';
+    } catch (err){
+      msg.className = 'err';
+      msg.textContent = T('저장 중 오류가 났어요: ') + err.message;
+    } finally {
+      dl.style.pointerEvents = '';
+    }
+  });
   let waveSamples = null;
   let waveSr = 48000;
   let waveCols = null;
@@ -3402,6 +3743,7 @@ const RICA_B64 = {
     lastUrl = URL.createObjectURL(blob);
     player.src = lastUrl;
     dl.href = lastUrl;
+    lastWavBlob = blob;
     result.style.display = 'block';
     loadWave(blob).then(() => player.play().catch(() => {}));
   }
@@ -3416,29 +3758,30 @@ const RICA_B64 = {
     }
     if (!('speechSynthesis' in window)){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       return;
     }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
     u.lang = 'ko-KR';
-    u.onstart = () => { msg.className = ''; msg.textContent = 'rica가 음성을 합성하고 있어요.'; };
+    u.onstart = () => { msg.className = ''; msg.textContent = T('rica가 음성을 합성하고 있어요.'); };
     u.onend = () => { msg.textContent = ''; };
     u.onerror = () => { msg.textContent = ''; };
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
     speechSynthesis.speak(u);
   });
 
-  // rica1.0: rice timer 시간 읽기 방식(숫자 mp3 조합)을 옮긴 숫자 읽기
+  // rica1.0: rice timer 시간 읽기 방식(숫자 mp3 조합)으로 숫자를 읽고, 글자 구간은 한 번에 "숫자가 아님"으로 처리
   const R10_UNITS = ['', '10000', '100000000', '1000000000000', '10000000000000000'];
   const R10_NAMES = ['1000', '100', '10'];
   const R10_MAX_DIGITS = 20;
-  let r10Queue = [];
-  let r10Audio = null;
+  const R10_ERR = '숫자가 아님';
+  let r10Ctx = null;
+  const r10Cache = new Map();
 
-  function r10Tokens(numStr){
-    const s = numStr.replace(/^0+(?=\d)/, '');
+  function r10Number(s){
+    s = s.replace(/^0+(?=\d)/, '');
     if (s === '0') return ['0'];
     // 99999999999999999999 초과: 자릿수를 하나씩 읽고, 0은 0.mp3 을 0 개수만큼 반복
     if (s.length > R10_MAX_DIGITS) return s.split('');
@@ -3460,46 +3803,53 @@ const RICA_B64 = {
     return toks;
   }
 
-  function r10Stop(){
-    r10Queue = [];
-    if (r10Audio){
-      r10Audio.onended = null;
-      r10Audio.onerror = null;
-      r10Audio.pause();
-      r10Audio = null;
-    }
+  // 숫자 구간은 읽고, 숫자가 아닌 글자 구간(공백만 있는 곳 제외)은 통째로 "숫자가 아님" 1번
+  function r10Tokens(text){
+    const out = [];
+    text.split(/(\d+)/).forEach(seg => {
+      if (!seg) return;
+      if (/^\d+$/.test(seg)) out.push(...r10Number(seg));
+      else if (seg.trim()) out.push(R10_ERR);
+    });
+    return out;
   }
 
-  function r10Next(){
-    if (!r10Queue.length){
-      r10Audio = null;
-      msg.textContent = '';
-      return;
+  async function r10Load(name){
+    if (!r10Cache.has(name)){
+      const r = await fetch(encodeURIComponent(name) + '.mp3');
+      if (!r.ok) throw new Error(name);
+      const ab = await r10Ctx.decodeAudioData(await r.arrayBuffer());
+      r10Cache.set(name, new Float32Array(ab.getChannelData(0)));
     }
-    const a = new Audio(r10Queue.shift() + '.mp3');
-    r10Audio = a;
-    a.onended = r10Next;
-    a.onerror = r10Next;
-    a.play().catch(() => {});
+    return r10Cache.get(name);
   }
 
-  gen.addEventListener('click', () => {
+  gen.addEventListener('click', async () => {
     if (model.value !== '1.0' || demoRun) return;
     const t = $('text').value.trim();
     if (!t) return;
+    const names = r10Tokens(t);
+    if (!names.length) return;
     result.style.display = 'none';
     player.pause();
-    r10Stop();
-    if (!/^\d+$/.test(t)){
-      msg.className = 'err';
-      msg.textContent = '숫자만 입력할 수 있어요.';
-      new Audio('숫자가 아님.mp3').play().catch(() => {});
-      return;
-    }
+    gen.disabled = true;
     msg.className = '';
-    msg.textContent = 'rica가 숫자를 읽고 있어요.';
-    r10Queue = r10Tokens(t);
-    r10Next();
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
+    try {
+      r10Ctx = r10Ctx || new AC();
+      const parts = [];
+      for (const n of names) parts.push(await r10Load(n));
+      const out = new Float32Array(parts.reduce((a, b) => a + b.length, 0));
+      let o = 0;
+      parts.forEach(p => { out.set(p, o); o += p.length; });
+      deliver(encodeWav(out, r10Ctx.sampleRate), false);
+      msg.textContent = '';
+    } catch (e) {
+      msg.className = 'err';
+      msg.textContent = T(ERR);
+    } finally {
+      gen.disabled = false;
+    }
   });
 
   gen.addEventListener('click', async () => {
@@ -3535,7 +3885,7 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
 
     await loading;
     if (failed) return;
@@ -3543,13 +3893,13 @@ const RICA_B64 = {
     await prepareBells();
     if (q.includes('BEEP') && !raw.BEEP){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
     if (ver >= 2.1 && !(await ensureTense())){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -3557,7 +3907,7 @@ const RICA_B64 = {
       const okG = await ensureGeun();
       if (!okG){
         msg.className = 'err';
-        msg.textContent = ERR;
+        msg.textContent = T(ERR);
         gen.disabled = false;
         return;
       }
@@ -3566,7 +3916,7 @@ const RICA_B64 = {
       const ok = await ensureSpecial();
       if (!ok){
         msg.className = 'err';
-        msg.textContent = ERR;
+        msg.textContent = T(ERR);
         gen.disabled = false;
         return;
       }
@@ -3585,7 +3935,7 @@ const RICA_B64 = {
     const qMode = natural && $('pq').value === 'quick';
     if (qMode && !(await ensureQuick())){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -3682,10 +4032,10 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
     const fail = () => {
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
     };
     await loading;
@@ -3908,11 +4258,11 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
 
     const fail = () => {
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
     };
     await loading;
@@ -3943,7 +4293,7 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
 
     await loading;
     if (failed) return;
@@ -3951,7 +4301,7 @@ const RICA_B64 = {
     await prepareBells();
     if (songVer >= 2.1 && !(await ensureTense())){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -3964,7 +4314,7 @@ const RICA_B64 = {
     const ok = (basic ? true : await ensureSpecial()) && (plusq ? await ensureQuick() : true) && (geunSing || autoVoice ? await ensureGeun() : true);
     if (!ok || (base.includes('BEEP') && !raw.BEEP)){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -4028,12 +4378,12 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
 
     const samples = isAuto() && voices.length > 1 ? await renderAuto(voices) : await renderBells(voices);
     if (!samples){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -4230,7 +4580,7 @@ const RICA_B64 = {
     syncModel();
     $('maker').style.display = 'none';
     msg.className = '';
-    msg.textContent = '\'' + title + '\' 노래가 추가되었습니다.';
+    msg.textContent = uiLang === 'en' ? '\'' + title + '\' was added.' : '\'' + title + '\' 노래가 추가되었습니다.';
   }
 
   $('makeMusic').addEventListener('click', () => {
@@ -4376,7 +4726,7 @@ const RICA_B64 = {
     const lead = rollLead();
     if (!lead.some(n => !n.silent)){
       msg.className = 'err';
-      msg.textContent = '노트를 찍어 주세요.';
+      msg.textContent = T('노트를 찍어 주세요.');
       return;
     }
     finishUserSong(title, lead);
@@ -4388,7 +4738,7 @@ const RICA_B64 = {
     if (!file) return;
     const title = file.name.replace(/\.[^.]+$/, '') || file.name;
     msg.className = '';
-    msg.textContent = 'rica note가 음악을 만들고 있어요.';
+    msg.textContent = T('rica note가 음악을 만들고 있어요.');
     let lead = null;
     try {
       await loading;
@@ -4400,7 +4750,7 @@ const RICA_B64 = {
     }
     if (!lead){
       msg.className = 'err';
-      msg.textContent = '노트를 만들지 못했어요. 다른 파일을 올려 주세요.';
+      msg.textContent = T('노트를 만들지 못했어요. 다른 파일을 올려 주세요.');
       return;
     }
     finishUserSong(title, lead);
@@ -4441,14 +4791,14 @@ const RICA_B64 = {
       player.pause();
     }
     msg.className = '';
-    msg.textContent = 'rica가 음성을 합성하고 있어요.';
+    msg.textContent = T('rica가 음성을 합성하고 있어요.');
 
     await loading;
     await beepLoading;
     await prepareBells();
     if (failed){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       gen.disabled = false;
       return;
     }
@@ -4710,7 +5060,7 @@ const RICA_B64 = {
     preview = null;
     clearTimeout(cur.timer);
     cur.stop();
-    $('preview').textContent = '노래 들어보기';
+    $('preview').textContent = T('노래 들어보기');
   }
 
   $('preview').addEventListener('click', async () => {
@@ -4737,7 +5087,7 @@ const RICA_B64 = {
     }
     if (!run){
       msg.className = 'err';
-      msg.textContent = ERR;
+      msg.textContent = T(ERR);
       return;
     }
     if (preview){
@@ -4745,7 +5095,7 @@ const RICA_B64 = {
       return;
     }
     preview = {stop: run.stop, timer: setTimeout(stopPreview, (run.end + 0.4) * 1000)};
-    $('preview').textContent = '정지';
+    $('preview').textContent = T('정지');
   });
 
   function midiVlq(n){
