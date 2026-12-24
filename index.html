@@ -1984,6 +1984,17 @@ const RICA_B64 = {
     {sig: ['ㅈㅔ', 'ㅈㅔ', 'ㅣ', 'ㅣㅏ'], f: [[240], [480], [460], [450, 220]], d: [0.2, 0.2, 0.2, 1], drop: true}
   ];
 
+  const WAIT_LEX = [];
+  [['ㅅㅣ'], ['ㄲㅏㄴ'], []].forEach(mid => {
+    ['ㅣㅗ', 'ㅣㅗㅇ', 'ㅣㅓ', ''].forEach(end => {
+      const sig = ['ㅈㅏㅁ', ...mid, 'ㅁㅏㄴ'].concat(end ? [end] : []);
+      const f = sig.map((x, k) => (k === sig.length - 1 ? [150, 310] : mid.length && k === 1 ? [160] : [150]));
+      const d = sig.map((x, k) => (k === sig.length - 1 && end ? 0.1 : mid.length && k === 1 ? 0.1 : 0.15));
+      WAIT_LEX.push({sig, f, d});
+    });
+  });
+  WAIT_LEX.sort((a, b) => b.sig.length - a.sig.length);
+
   function markLaughs(q){
     const out = [];
     const free = k => q[k] && q[k].m === 'free';
@@ -2296,6 +2307,23 @@ const RICA_B64 = {
       return out;
     };
     const laughEvents = () => {
+      const base = raw['ㅁ'];
+      if (parseFloat(model.value) >= 2.2 && base){
+        const out = [{t: 'r', k: 'ㅍ', sy: -1}];
+        [380, 480, 500, 480].forEach(hz => {
+          for (let h = 0; h < 3; h++) out.push({t: 'r', k: 'ㅎ', sy: -1});
+          const piece = pitchShift(base, hz / BASIC_REF['ㅁ']);
+          const buf = new Float32Array(Math.round(0.05 * keep * sr));
+          for (let i = 0; i < buf.length; i++) buf[i] = piece[i % piece.length];
+          const f = Math.min(buf.length >> 1, 160);
+          for (let i = 0; i < f; i++){
+            buf[i] *= i / f;
+            buf[buf.length - 1 - i] *= i / f;
+          }
+          out.push({t: 'chunk', buf});
+        });
+        return out;
+      }
       const V = vowelOf('ㅜ');
       const out = [{t: 'r', k: 'ㅍ', sy: -1}];
       [380, 480, 500, 480].forEach(f => {
@@ -2397,7 +2425,7 @@ const RICA_B64 = {
         i += sn - 1;
         continue;
       }
-      for (const L of HUMAN_LEX){
+      for (const L of (parseFloat(model.value) >= 2.2 ? WAIT_LEX.concat(HUMAN_LEX) : HUMAN_LEX)){
         const n = L.sig.length;
         if (i + n > sylList.length) continue;
         let ok = true;
